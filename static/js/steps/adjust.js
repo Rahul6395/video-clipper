@@ -5,6 +5,7 @@ import { api } from '../api.js';
 import { CFG, framingDefaults } from '../project.js';
 import { Preview, outSize, primeAsset } from '../preview.js';
 import { $, $$, buildSeg, fmtTime, setSeg, setVal, toast } from '../ui.js';
+import * as captionsTab from './captions.js';
 import * as framingTab from './framing.js';
 import * as layersTab from './layers.js';
 import * as overlayLib from './overlays.js';
@@ -18,6 +19,7 @@ export function init(app) {
   framingTab.init(app);   // created first, so its big region boxes sit under the hide-area boxes
   layersTab.init(app);
   textsTab.init(app);
+  captionsTab.init(app);
   overlayLib.init();
 
   // tabs
@@ -111,6 +113,7 @@ export function render(app) {
   $('#pvSize').textContent = `${W}×${H}`;
   layersTab.render();
   textsTab.render();
+  if (tab === 'captions') captionsTab.render();
 }
 
 export function frame(app) {
@@ -130,6 +133,7 @@ export function frame(app) {
   framingTab.frame(m.pictureRect(), pvRect);
   layersTab.frame(m.pictureRect(), pvRect);
   textsTab.frame(pvRect);
+  captionsTab.frame(pvRect);
 }
 
 export function onKey(e, app) {

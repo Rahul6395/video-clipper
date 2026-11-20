@@ -16,6 +16,8 @@ API (new: upload once, export many times)
   GET  /api/assets/{id}                 the image
   POST /api/render                      RenderSpec JSON -> {id}   (see app/render/spec.py)
   GET  /api/layouts                     layout definitions (slots, splits) – shared with the preview
+  POST /api/sources/{id}/transcribe     {start, end, language, model} -> job; result = {language, words}
+  POST /api/captions/export             {format: srt|vtt, start, end, chunks} -> the subtitle file
   POST /api/sources/{id}/detect-facecam {start?, end?} -> job; the job's "result" is
                                         {found, box: {x, y, w, h}, confidence}
 
@@ -33,11 +35,11 @@ import json
 import re
 import shutil
 from pathlib import Path
-from typing import Annotated, Optional
+from typing import Annotated, Literal, Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.datastructures import UploadFile as StarletteUpload
@@ -53,6 +55,7 @@ from .sources import SourceError, SourceStore
 
 ROOT = config.ROOT
 MAX_VIDEO_MB = 500          # old /api/clip form upload only (the new chunked upload allows 10 GB)
+CAPTION_MAX_SECONDS = 600   # longest clip we transcribe in one go
 MAX_IMAGE_MB = config.CONSTANTS["limits"]["max_image_mb"]
 VIDEO_EXT = set(config.CONSTANTS["limits"]["video_ext"])
 IMAGE_EXT = set(config.CONSTANTS["limits"]["image_ext"])
@@ -164,6 +167,65 @@ async def source_detect_facecam(sid: str, request: Request):
         start, end = 0.0, dur
     job = jobs.submit_task(lambda: detect_facecam(str(path), start, end), (DetectError,))
     return {"id": job.id}
+
+
+class TranscribeRequest(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    start: Annotated[float, Field(ge=0)]
+    end: Annotated[float, Field(ge=0)]
+    language: Annotated[str, Field(pattern=r"^(auto|[a-z]{2,3})$")] = "auto"
+    model: Literal["tiny", "base", "small", "medium"] = "small"
+
+
+@app.post("/api/sources/{sid}/transcribe")
+async def source_transcribe(sid: str, request: Request):
+    """Words + timestamps for one clip (a job; cached). Poll /api/jobs/{id}: "message" says what it does."""
+    from .captions.providers import TranscribeError
+    from .captions.transcribe import transcribe_clip
+    body = await parse_json(request, TranscribeRequest)
+    path, meta = sources.ready(sid)
+    info = meta["info"]
+    start, end = min(body.start, info["duration"]), min(body.end, info["duration"])
+    if end - start < 0.5:
+        raise HTTPException(400, "The clip is too short to transcribe")
+    if end - start > CAPTION_MAX_SECONDS:
+        raise HTTPException(400, f"Captions work on clips up to {CAPTION_MAX_SECONDS // 60} minutes")
+    cache = config.STORAGE / "captions" / sid
+
+    def run(job):
+        def progress(f):
+            job.progress = f
+        def message(m):
+            job.message = m
+        return transcribe_clip(str(path), info["duration"], info["has_audio"], start, end, body.language,
+                               body.model, cache, progress, message)
+
+    job = jobs.submit_task(run, (TranscribeError,), with_job=True)
+    return {"id": job.id}
+
+
+class ExportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    format: Literal["srt", "vtt"]
+    start: Annotated[float, Field(ge=0)]
+    end: Annotated[float, Field(ge=0)]
+    chunks: list[dict] = Field(max_length=3000)
+
+
+@app.post("/api/captions/export")
+async def captions_export(request: Request):
+    """The captions as an .srt or .vtt file (not burned in), with clip times."""
+    from .captions.subtitles import to_srt, to_vtt
+    from .render.spec import CaptionChunk
+    body = await parse_json(request, ExportRequest)
+    try:
+        chunks = [CaptionChunk.model_validate_json(json.dumps(c)).model_dump() for c in body.chunks]
+    except ValidationError as e:
+        raise HTTPException(400, explain(e))
+    text = (to_srt if body.format == "srt" else to_vtt)(chunks, body.start, body.end)
+    media = "application/x-subrip" if body.format == "srt" else "text/vtt"
+    return Response(text, media_type=f"{media}; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="captions.{body.format}"'})
 
 
 # ------------------------------------------------------------------ layouts

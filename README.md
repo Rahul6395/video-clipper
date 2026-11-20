@@ -5,8 +5,9 @@ or 16:9, layers, logo, frame) → **export** an MP4. Export as many versions as 
 uploading again. One FFmpeg pass does everything.
 
 The full plan (7 phases) is in [docs/FEATURES.md](docs/FEATURES.md). **Done:** Phase 1 (foundation),
-Phase 2 (layers), Phase 3 (layouts + facecam detection), Phase 4 (overlay packs) and Phase 5
-(text + emoji stickers). Next: Phase 3b (a different video per slot + templates), 6 (captions), 7 (thumbnails).
+Phase 2 (layers), Phase 3 (layouts + facecam detection), Phase 4 (overlay packs), Phase 5
+(text + emoji stickers) and Phase 6 (auto captions). Next: Phase 3b (a different video per slot +
+templates) and Phase 7 (thumbnails).
 
 ```
 video-clipper/
@@ -17,6 +18,7 @@ video-clipper/
 │   ├── assets.py        ← logos / frames / images, uploaded once, used by id
 │   ├── library.py       ← fonts + emoji the app ships with (only ids from the manifests)
 │   ├── detect/facecam.py ← finds the webcam box (OpenCV YuNet + border lines)
+│   ├── captions/        ← transcription (providers/local.py = faster-whisper), cache, SRT / VTT
 │   ├── jobs.py          ← background jobs + progress %
 │   ├── clipper.py       ← CLI + the old import path (uses app/render)
 │   └── render/
@@ -29,6 +31,7 @@ video-clipper/
 │       ├── reframe.py   ← old cover / blur / fit (specs without a layout)
 │       ├── overlays.py  ← frame + logo
 │       ├── text.py      ← text blocks -> .ass files for libass (+ background boxes)
+│       ├── captions.py  ← captions -> one .ass file (per-word highlight, karaoke, boxed)
 │       ├── builder.py   ← puts the steps together, runs ffmpeg
 │       └── core.py      ← shared types, probe(), run_ffmpeg()
 ├── static/
@@ -40,9 +43,10 @@ video-clipper/
 │   └── js/              ← ES modules, no framework
 │       ├── main.js  api.js  store.js (undo)  project.js  upload.js  media.js
 │       ├── timeline.js  preview.js  boxes.js  ui.js  text.js  emoji.js  layouts.js
-│       └── steps/  source.js  moments.js  adjust.js  framing.js  layers.js  texts.js  overlays.js  export.js
+│       ├── captions-core.js (grouping, edits, tools – no DOM, tested with Node)  captions-view.js
+│       └── steps/  source.js  moments.js  adjust.js  framing.js  layers.js  texts.js  captions.js  overlays.js  export.js
 ├── tools/               ← make_fonts.py, make_emoji.py, make_overlays.py (run once; output is committed)
-├── models/              ← face detection model, downloaded on first use (not in git)
+├── models/              ← face + speech models, downloaded on first use (not in git)
 ├── tests/               ← pytest (test videos are made with ffmpeg)
 ├── docs/FEATURES.md
 ├── requirements.txt / requirements-dev.txt
@@ -142,6 +146,27 @@ at "3"); the preview shows the same frame (Chrome/Edge, via ImageDecoder; other 
 first frame). Tiers are labels for now: `CLIPPER_ALL_TIERS_UNLOCKED=false` locks Pro/Ultra (🔒 in the
 library, 400 from the API).
 
+## Auto captions (Captions tab)
+
+1. Choose the language (or auto-detect) and the model, then **🎙 Generate captions**. Only the clip
+   (+0.5 s on each side) is transcribed, on this server with **faster-whisper** – nothing goes to the
+   cloud. Models download the first time: tiny 75 MB · base 145 MB · **small 480 MB (default)** ·
+   medium 1.5 GB. It uses an NVIDIA GPU if CUDA (cuBLAS + cuDNN) is installed, otherwise the CPU.
+   Results are cached per clip + model + language.
+2. **Style:** presets **Bold Pop** (current word yellow, pops), **Karaoke** (words fill with colour),
+   **Boxed** (a box behind each line), **Minimal** (small, at the bottom), **Hindi Bold** (Noto Sans
+   Devanagari – picked automatically for Hindi). Or set font, size, max width, colours (text, active
+   word, outline, shadow, box), outline width, word animation (pop / bounce) and position
+   (top / middle / bottom, or drag the captions on the preview).
+3. **Grouping:** max words per line (1–5, default 3) or max characters; a new caption also starts after
+   a pause (> 0.4 s) and after punctuation.
+4. **Edit:** click a caption's words to edit them (same number of words = every word keeps its time,
+   otherwise the time is shared out). Drag or type the start / end time. ✂ split, ⤓ join with the next,
+   ✕ delete. Click a caption to jump there. Underlined words had low confidence – check them.
+5. **Tools:** find & replace, UPPERCASE, remove filler words (um, uh, matlab…), censor list (→ ****).
+6. **⬇ .srt / .vtt** for YouTube (not burned in). The export burns the captions in with libass, on top
+   of everything, with the same lines and timing as the preview.
+
 ## Text and emoji
 
 **Adjust → Text:** click **+ Add text** or a preset – **Hook title** (big, on a coloured box, pops in),
@@ -237,6 +262,8 @@ curl -o clip.mp4 localhost:8000/api/jobs/<job>/download
 | GET | `/api/assets/{id}` | the image |
 | POST | `/api/render` | RenderSpec JSON (above) → `{id}` |
 | GET | `/api/layouts` | the layouts (slots, splits, colours) – same file the renderer uses |
+| POST | `/api/sources/{id}/transcribe` | `{start, end, language: auto\|en\|hi…, model: tiny\|base\|small\|medium}` → `{id}` (a job; `message` shows what it does) → `result = {language, words: [{text, start, end, prob}]}` (source seconds) |
+| POST | `/api/captions/export` | `{format: srt\|vtt, start, end, chunks}` → the subtitle file (clip times) |
 | POST | `/api/sources/{id}/detect-facecam` | `{start?, end?}` → `{id}` (a job); the job's `result` = `{found, box: {x, y, w, h}, confidence}` |
 | GET | `/api/jobs/{id}` | `{status, progress, error, result?}` |
 | GET | `/api/jobs/{id}/download` | finished MP4 |
@@ -257,6 +284,19 @@ errors. Files are only referenced by `source_id` / `asset_id`, never by path.
 | image | `asset_id`, `opacity` |
 | emoji | `emoji` (an id from `static/emoji/emoji.json`, e.g. `"1f525"` = 🔥), `opacity` |
 | overlay | `overlay_id` (from `static/overlays/packs.json`, e.g. `"wanted/stars_3"`), `opacity` |
+
+**Captions** (optional):
+
+```json
+"captions": {"style": {"font": "montserrat-900", "size": 76, "color": "#ffffff", "active_color": "#ffd400",
+                       "outline_color": "#000000", "outline_width": 7, "shadow": {"distance": 5}, "box": null,
+                       "mode": "highlight", "anim": "pop", "y": 0.72, "line_height": 1.12},
+             "chunks": [{"start": 12.3, "end": 13.1,
+                         "lines": [[{"text": "THIS", "start": 12.3, "end": 12.5}, {"text": "IS", "start": 12.5, "end": 12.7}]]}]}
+```
+
+`mode` highlight | karaoke | plain · `anim` none | pop | bounce · `box` `{color, opacity, padding}` ·
+the client sends the lines already wrapped; times are source seconds; emoji are removed.
 
 **Layout** (optional – without it the old `reframe` is used):
 
@@ -318,6 +358,7 @@ curl -F video=@input.mp4 -F start=5 -F end=20 -F format=portrait -F mode=blur \
 | `CLIPPER_PARALLEL_JOBS` | 2 | exports at the same time |
 | `CLIPPER_STORAGE` | `./storage` | where everything is kept |
 | `CLIPPER_ALL_TIERS_UNLOCKED` | true | false = Pro / Ultra overlay packs are locked |
+| `CLIPPER_CAPTIONS_PROVIDER` | local | transcription provider (local = faster-whisper) |
 
 ## Command line
 
@@ -365,7 +406,8 @@ Windows `C:` escaping problems.
 
 ```bash
 pip install -r requirements-dev.txt
-pytest tests            # ~1.5 minutes: makes test videos with ffmpeg, then renders ~150 real clips
+pytest tests            # ~3 minutes: test videos made with ffmpeg, ~170 real renders, a Windows-voice
+                        # speech file transcribed with the tiny model, and the JS caption logic run in Node
 ```
 
 ## Going to production
@@ -382,4 +424,5 @@ pytest tests            # ~1.5 minutes: makes test videos with ffmpeg, then rend
 - Emoji: Noto Emoji by Google, Apache 2.0 (`static/emoji/LICENSE-noto-emoji.txt`)
 - Overlays: original designs made by `tools/make_overlays.py` for this project
 - Face model (downloaded): YuNet from OpenCV Zoo, MIT
+- Speech models (downloaded): OpenAI Whisper via faster-whisper / CTranslate2, MIT
 - Test photo `tests/fixtures/astronaut.png`: NASA, public domain (via scikit-image)

@@ -4,3 +4,4 @@ python-multipart>=0.0.9
 Pillow>=10.0
 opencv-python-headless>=4.8   # facecam detection (YuNet)
 numpy>=1.26
+faster-whisper>=1.1   # auto captions (runs locally; models download on first use)

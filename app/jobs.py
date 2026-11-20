@@ -32,6 +32,7 @@ class Job:
     error: Optional[str] = None
     output: Optional[Path] = None
     result: Optional[dict] = None   # tasks (e.g. facecam detection) return data instead of a file
+    message: Optional[str] = None   # what a task is doing right now, for the user
     created: float = field(default_factory=time.time)
 
     def public(self) -> dict:
@@ -39,6 +40,8 @@ class Job:
                "progress": round(self.progress * 100, 1), "error": self.error}
         if self.result is not None:
             out["result"] = self.result
+        if self.message:
+            out["message"] = self.message
         return out
 
 
@@ -69,9 +72,10 @@ class JobManager:
         self._pool.submit(self._run, job, src, opts, after)
         return job
 
-    def submit_task(self, fn: Callable[[], dict], error_types: tuple = ()) -> Job:
+    def submit_task(self, fn: Callable[..., dict], error_types: tuple = (), with_job: bool = False) -> Job:
         """
         Run fn() in the background (e.g. facecam detection). Its dict becomes job.result.
+        with_job=True: fn(job) is called, so it can set job.progress and job.message while it runs.
         Exceptions of error_types are shown to the user as they are; others as "Unexpected error".
         """
         self.cleanup()
@@ -83,7 +87,8 @@ class JobManager:
         def run():
             job.status = "running"
             try:
-                job.result, job.status, job.progress = fn(), "done", 1.0
+                job.result = fn(job) if with_job else fn()
+                job.status, job.progress, job.message = "done", 1.0, None
             except error_types as e:
                 job.status, job.error = "error", str(e)
             except Exception as e:

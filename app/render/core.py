@@ -126,6 +126,7 @@ class ClipOptions:
     layers: list[Layer] = field(default_factory=list)  # in order bottom -> top
     texts: list[TextItem] = field(default_factory=list)  # drawn above the logo, bottom -> top
     layout: Optional[Any] = None   # layout.LayoutOptions; None = the old format/mode reframe
+    captions: Optional[Any] = None # captions.CaptionsItem, burned in above everything
     max_short_side: Optional[int] = None  # e.g. 720 for draft quality (None = full size)
 
 

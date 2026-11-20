@@ -99,6 +99,7 @@ export function render(app) {
     ['Layout', p.layout ? LAYOUTS[p.layout.id].name : CFG.modes[p.reframe.mode]],
     ['Layers', visible.length ? `${visible.length}${p.layers.length > visible.length ? ` (+${p.layers.length - visible.length} hidden)` : ''}` : 'none'],
     ['Texts', (p.texts || []).filter((t) => t.visible).length || 'none'],
+    ['Captions', p.captions?.visible && p.captions.chunks.length ? `${p.captions.chunks.length} (${p.captions.style.preset || 'custom'})` : 'none'],
     ['Logo / frame', [p.logo && 'logo', p.frame && 'frame'].filter(Boolean).join(' + ') || 'none'],
     ['Audio', p.mute ? 'removed' : 'kept'],
   ];

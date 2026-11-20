@@ -321,3 +321,18 @@ textarea.txt:focus { border-color: var(--accent2); outline: none }
                  overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .item-btn .anim { position: absolute; top: 3px; left: 4px; font-size: 10px }
 .item-btn.locked { opacity: .5 }
+
+/* ---------- captions tab ---------- */
+.cap-list { display: flex; flex-direction: column; gap: 4px; max-height: 420px; overflow-y: auto; margin-top: 8px }
+.cap-row { display: grid; grid-template-columns: 66px 1fr auto; gap: 6px; align-items: center; padding: 5px 6px; border-radius: 8px;
+           background: var(--panel2); border: 1px solid var(--line); cursor: pointer }
+.cap-row:hover { border-color: var(--line2) }
+.cap-row.on { border-color: var(--accent2); background: #ffb80012 }
+.cap-t { display: flex; flex-direction: column; gap: 2px }
+.cap-t input.t { width: 100%; padding: 2px 4px; font-size: 11px; cursor: ew-resize; font-variant-numeric: tabular-nums }
+.cap-t input.t:focus { cursor: text }
+.cap-words { font-size: 13px; line-height: 1.35; min-width: 0; word-break: break-word }
+.cap-words .cap-edit { width: 100%; padding: 4px 6px }
+.cap-btns { display: flex; gap: 2px }
+.cap-btns .btn { padding: 2px 6px }
+.lowc { text-decoration: underline wavy var(--accent2); text-underline-offset: 3px }

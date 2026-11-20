@@ -6,6 +6,7 @@ import { api } from './api.js';
 import { emojiUrl } from './emoji.js';
 import { LAYOUT_DATA, dividerYs, fitRect, regionOf, slotRects } from './layouts.js';
 import { CFG } from './project.js';
+import { drawCaptions } from './captions-view.js';
 import { drawTexts } from './text.js';
 
 /* ---------------- images by asset id (logo, frame, image layers) ---------------- */
@@ -250,6 +251,7 @@ export class Preview {
       }[L.pos];
       ctx.globalAlpha = L.opacity; ctx.drawImage(logo, pos[0], pos[1], lw, lh); ctx.globalAlpha = 1;
     }
-    drawTexts(ctx, p.texts || [], cw / W, W, H, t, p.start, p.end, playing);   // 6. text, above everything
+    drawTexts(ctx, p.texts || [], cw / W, W, H, t, p.start, p.end, playing);   // 6. text
+    if (t >= p.start && t <= p.end) drawCaptions(ctx, p.captions, cw / W, W, H, t);  // 7. captions, on top
   }
 }

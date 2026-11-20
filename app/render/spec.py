@@ -25,6 +25,7 @@ from ..library import EMOJI, FONTS, OVERLAYS, emoji_path, overlay_path, strip_em
 from .core import MAX_BORDER_PX, MAX_LAYERS, QUALITY, ClipOptions, Layer, TextItem
 from .layout import DATA as LAYOUT_DATA
 from .layout import LAYOUTS, LayoutOptions
+from .captions import CapChunk, CaptionsItem, CapWord
 
 T = CONSTANTS["text"]
 
@@ -229,6 +230,85 @@ class TextLayer(Strict):
         )
 
 
+# ------------------------------------------------------------------ captions (Phase 6)
+
+class CaptionWord(Strict):
+    text: Annotated[str, StringConstraints(min_length=1, max_length=60)]
+    start: Seconds
+    end: Seconds
+
+
+class CaptionChunk(Strict):
+    """One caption on screen: already broken into lines by the browser; times are SOURCE seconds."""
+    start: Seconds
+    end: Seconds
+    lines: Annotated[list[Annotated[list[CaptionWord], Field(min_length=1, max_length=15)]],
+                     Field(min_length=1, max_length=4)]
+
+    @model_validator(mode="after")
+    def _times(self):
+        if self.end <= self.start:
+            raise ValueError("a caption must end after it starts")
+        return self
+
+
+class CaptionBox(Strict):
+    color: Color = "#000000"
+    opacity: Frac = 0.75
+    padding: Annotated[float, Field(ge=0, le=60)] = 12
+
+
+class CaptionStyle(Strict):
+    font: str
+    size: Annotated[float, Field(ge=T["size_min"], le=T["size_max"])] = 72
+    color: Color = "#ffffff"
+    active_color: Color = "#ffd400"
+    outline_color: Color = "#000000"
+    outline_width: Annotated[float, Field(ge=0, le=T["outline_max"])] = 6
+    shadow: Optional[TextShadow] = None
+    box: Optional[CaptionBox] = None
+    mode: Literal["highlight", "karaoke", "plain"] = "highlight"
+    anim: Literal["none", "pop", "bounce"] = "none"
+    y: Frac = 0.75
+    line_height: Annotated[float, Field(ge=T["line_height_min"], le=T["line_height_max"])] = 1.15
+
+    @field_validator("font")
+    @classmethod
+    def _font(cls, v):
+        if v not in FONTS:
+            raise ValueError(f"unknown font '{v}'")
+        return v
+
+
+class CaptionsSpec(Strict):
+    style: CaptionStyle
+    chunks: Annotated[list[CaptionChunk], Field(max_length=3000)]
+
+    def to_item(self) -> CaptionsItem:
+        f, st = FONTS[self.style.font], self.style
+        chunks = []
+        for c in self.chunks:
+            lines = []
+            for line in c.lines:
+                words = [CapWord(strip_emoji(w.text), w.start, w.end) for w in line]
+                words = [w for w in words if w.text.strip()]
+                if words:
+                    lines.append(words)
+            if lines:
+                chunks.append(CapChunk(c.start, c.end, lines))
+        return CaptionsItem(
+            family=f["family"], ratio=f["ratio"], asc=f["asc"], desc=f["desc"], size=st.size, chunks=chunks,
+            color=st.color.lower(), active_color=st.active_color.lower(), outline_color=st.outline_color.lower(),
+            outline_width=st.outline_width,
+            shadow_color=st.shadow.color.lower() if st.shadow else None,
+            shadow_opacity=st.shadow.opacity if st.shadow else 0.6,
+            shadow_distance=st.shadow.distance if st.shadow else 4,
+            box_color=st.box.color.lower() if st.box else None, box_opacity=st.box.opacity if st.box else 0.75,
+            box_padding=st.box.padding if st.box else 12,
+            mode=st.mode, anim=st.anim, y=st.y, line_height=st.line_height,
+        )
+
+
 # ------------------------------------------------------------------ layout (Phase 3)
 
 class Region(Strict):
@@ -325,6 +405,7 @@ class RenderSpec(Strict):
     layers: Annotated[list[AnyLayer], Field(max_length=MAX_LAYERS)] = []
     texts: Annotated[list[TextLayer], Field(max_length=T["max_texts"])] = []
     layout: Optional[LayoutSpec] = None    # None = the old reframe (mode + crop_pos)
+    captions: Optional[CaptionsSpec] = None
 
     @model_validator(mode="after")
     def _check_times(self):
@@ -378,6 +459,7 @@ class RenderSpec(Strict):
             mute=self.mute, crf=q["crf"], preset=q["preset"], max_short_side=q["max_short_side"],
             layers=layers, texts=[t.to_item() for t in self.texts],
             layout=self.layout.to_options() if self.layout else None,
+            captions=self.captions.to_item() if self.captions and self.captions.chunks else None,
         )
 
 

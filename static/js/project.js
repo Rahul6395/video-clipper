@@ -5,6 +5,7 @@
 // `session` in main.js instead.
 
 import { LAYOUTS, LAYOUT_DATA } from './layouts.js';
+import { captionsSpec } from './captions-view.js';
 import { textSpec } from './text.js';
 import { r4 } from './ui.js';
 
@@ -136,5 +137,6 @@ export function buildSpec(p, sourceId, W, H) {
     layers,
     texts,
     layout: p.layout ? layoutSpec(p.layout) : null,
+    captions: captionsSpec(p.captions, W),
   };
 }

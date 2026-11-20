@@ -15,6 +15,11 @@ COPY static ./static
 # download the face detection model (facecam detection) now, so the container needs no internet for it
 RUN python -c "from app.detect.facecam import _yunet_model; assert _yunet_model(), 'model download failed'"
 
+# Captions: the speech model downloads on first use. To put one in the image instead:
+#   docker build --build-arg WHISPER_MODEL=small -t video-clipper .
+ARG WHISPER_MODEL=""
+RUN if [ -n "$WHISPER_MODEL" ]; then python -c "from faster_whisper import WhisperModel; WhisperModel('$WHISPER_MODEL', device='cpu', compute_type='int8', download_root='/app/models/whisper')"; fi
+
 # uploaded videos, assets and finished clips (keep them across container restarts)
 VOLUME /app/storage
 

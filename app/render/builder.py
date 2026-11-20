@@ -23,7 +23,8 @@ from .layers import hide_filters, layer_window, render_layer_assets, top_layer_f
 from .overlays import frame_filters, logo_filters
 from .layout import LAYOUTS, layout_filters, render_mask, slot_rects
 from .reframe import reframe
-from .text import box_animated, text_filters, write_text_files
+from .captions import build_captions_ass
+from .text import box_animated, filter_path, text_filters, write_text_files
 
 
 def build_command(src: str, dst: str, o: ClipOptions, info: VideoInfo,
@@ -115,6 +116,12 @@ def build_command(src: str, dst: str, o: ClipOptions, info: VideoInfo,
             next_input += 1
         fontsdir = str(ROOT / FONTS_DIR)
         cur = text_filters(g, cur, texts, box_inputs, ass_files, W, H, scale, fontsdir, cwd)
+    # 7. captions, on top of everything (one .ass file)
+    if o.captions and o.captions.chunks:
+        ass = os.path.join(wd, f"{Path(dst).stem}_captions.ass")
+        Path(ass).write_text(build_captions_ass(o.captions, W, H, scale, start, dur), encoding="utf-8")
+        cur = g.add(cur, f"ass=filename={filter_path(ass, cwd)}:fontsdir={filter_path(str(ROOT / FONTS_DIR), cwd)}",
+                    out="v_cap")
     g.add(cur, "format=yuv420p", out="vout")
 
     cmd += ["-filter_complex", g.render(), "-map", "[vout]"]
