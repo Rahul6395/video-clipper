@@ -1,0 +1,120 @@
+{
+  "_comment": "Made by tools/make_fonts.py. Shared by the preview (browser) and the export (libass).",
+  "default": "montserrat-900",
+  "fontsdir": "static/fonts/ttf",
+  "fonts": [
+    {
+      "id": "anton",
+      "label": "Anton",
+      "family": "vcf-anton",
+      "file": "ttf/anton.ttf",
+      "scripts": [
+        "latin"
+      ],
+      "license": "anton-OFL.txt",
+      "asc": 1.4043,
+      "desc": 0.3291,
+      "ratio": 1.7334,
+      "cap": 0.8594
+    },
+    {
+      "id": "bebas",
+      "label": "Bebas Neue",
+      "family": "vcf-bebas",
+      "file": "ttf/bebas.ttf",
+      "scripts": [
+        "latin"
+      ],
+      "license": "bebasneue-OFL.txt",
+      "asc": 0.95,
+      "desc": 0.35,
+      "ratio": 1.3,
+      "cap": 0.7
+    },
+    {
+      "id": "montserrat-800",
+      "label": "Montserrat ExtraBold",
+      "family": "vcf-montserrat-800",
+      "file": "ttf/montserrat-800.ttf",
+      "scripts": [
+        "latin"
+      ],
+      "license": "montserrat-OFL.txt",
+      "asc": 1.109,
+      "desc": 0.453,
+      "ratio": 1.562,
+      "cap": 0.7
+    },
+    {
+      "id": "montserrat-900",
+      "label": "Montserrat Black",
+      "family": "vcf-montserrat-900",
+      "file": "ttf/montserrat-900.ttf",
+      "scripts": [
+        "latin"
+      ],
+      "license": "montserrat-OFL.txt",
+      "asc": 1.109,
+      "desc": 0.453,
+      "ratio": 1.562,
+      "cap": 0.7
+    },
+    {
+      "id": "poppins-700",
+      "label": "Poppins Bold",
+      "family": "vcf-poppins-700",
+      "file": "ttf/poppins-700.ttf",
+      "scripts": [
+        "latin"
+      ],
+      "license": "poppins-OFL.txt",
+      "asc": 1.135,
+      "desc": 0.627,
+      "ratio": 1.762,
+      "cap": 0.705
+    },
+    {
+      "id": "poppins-800",
+      "label": "Poppins ExtraBold",
+      "family": "vcf-poppins-800",
+      "file": "ttf/poppins-800.ttf",
+      "scripts": [
+        "latin"
+      ],
+      "license": "poppins-OFL.txt",
+      "asc": 1.135,
+      "desc": 0.627,
+      "ratio": 1.762,
+      "cap": 0.709
+    },
+    {
+      "id": "bangers",
+      "label": "Bangers",
+      "family": "vcf-bangers",
+      "file": "ttf/bangers.ttf",
+      "scripts": [
+        "latin"
+      ],
+      "license": "bangers-OFL.txt",
+      "asc": 1.401,
+      "desc": 0.356,
+      "ratio": 1.757,
+      "cap": 0.721
+    },
+    {
+      "id": "noto-devanagari-700",
+      "label": "Noto Sans Devanagari Bold (Hindi)",
+      "family": "vcf-noto-devanagari-700",
+      "file": "ttf/noto-devanagari-700.ttf",
+      "scripts": [
+        "devanagari",
+        "latin"
+      ],
+      "license": "notosansdevanagari-OFL.txt",
+      "asc": 1.348,
+      "desc": 0.558,
+      "ratio": 1.906,
+      "cap": 0.622
+    }
+  ]
+}

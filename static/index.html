@@ -128,7 +128,7 @@
       <div class="tabs" role="tablist">
         <button class="tab" role="tab" data-tab="framing" aria-selected="true">Framing</button>
         <button class="tab" role="tab" data-tab="layers" aria-selected="false">Layers <span id="layerCount" class="muted"></span></button>
-        <button class="tab" role="tab" data-tab="text" aria-selected="false">Text<span class="soon">soon</span></button>
+        <button class="tab" role="tab" data-tab="text" aria-selected="false">Text <span id="textCount" class="muted"></span></button>
         <button class="tab" role="tab" data-tab="captions" aria-selected="false">Captions<span class="soon">soon</span></button>
       </div>
 
@@ -169,11 +169,12 @@
 
       <!-- Layers -->
       <div class="tab-panel hidden" data-panel="layers">
-        <div class="layer-add">
+        <div class="layer-add" style="grid-template-columns:repeat(2,1fr)">
           <button class="btn" id="addHide" title="Blur, pixelate, cover or remove a part of the original video">+ Hide area</button>
           <button class="btn" id="addShape" title="Rectangle, rounded box or circle on the output">+ Shape</button>
           <label class="btn" id="addImageBtn" title="PNG / JPG / WEBP on the output">+ Image
             <input id="addImage" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
+          <button class="btn" id="addEmojiL" title="Add an emoji sticker">😀 Emoji</button>
         </div>
         <div class="llist" id="layerList"></div>
         <div class="hint">Top of the list = drawn on top. Hide areas always apply to the original video first.
@@ -183,8 +184,23 @@
         <div class="row" style="margin-top:14px"><span class="spacer"></span><button class="btn sm" id="resetLayers">Remove all layers</button></div>
       </div>
 
+      <!-- Text -->
       <div class="tab-panel hidden" data-panel="text">
-        <div class="soon-panel"><span class="ic">🔤</span>Text layers (hooks, titles, labels) are coming in a later update.</div>
+        <div class="layer-add" style="grid-template-columns:2fr 1fr">
+          <button class="btn primary" id="addText">+ Add text</button>
+          <button class="btn" id="addEmojiT" title="Add an emoji sticker">😀 Emoji</button>
+        </div>
+        <div class="presets">
+          <button class="btn" data-preset="hook" title="Big title at the top, on a coloured box">Hook title</button>
+          <button class="btn" data-preset="label" title="Small text on a white pill">Label</button>
+          <button class="btn" data-preset="lower" title="Name + subtitle at the bottom left">Lower third</button>
+        </div>
+        <div class="llist" id="textList"></div>
+        <div class="hint">Drag a text on the preview to move it, drag its corner to change the size.
+          <span class="kbd">Del</span> remove · <span class="kbd">←↑→↓</span> nudge · <span class="kbd">Esc</span> deselect.
+          Emoji are added as stickers (they can't be inside the text).</div>
+        <div class="props hidden" id="textProps"></div>
+        <div class="row" style="margin-top:14px"><span class="spacer"></span><button class="btn sm" id="resetTexts">Remove all texts</button></div>
       </div>
       <div class="tab-panel hidden" data-panel="captions">
         <div class="soon-panel"><span class="ic">💬</span>Automatic captions are coming in a later update.</div>

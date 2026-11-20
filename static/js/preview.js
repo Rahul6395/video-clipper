@@ -1,9 +1,11 @@
 // Live preview on a <canvas>, using the same maths as the ffmpeg command:
-//   source -> hide areas -> reframe -> shapes / images -> frame -> logo
+//   source -> hide areas -> reframe -> shapes / images / emoji -> frame -> logo -> text
 // Shared numbers (sizes, margins, blur radius…) come from /api/config (constants.json).
 
 import { api } from './api.js';
+import { emojiUrl } from './emoji.js';
 import { CFG } from './project.js';
+import { drawTexts } from './text.js';
 
 /* ---------------- images by asset id (logo, frame, image layers) ---------------- */
 const images = new Map();
@@ -13,6 +15,14 @@ export function assetImage(assetId) {
   if (!img) { img = new Image(); img.src = api.assetUrl(assetId); images.set(assetId, img); }
   return img.complete && img.naturalWidth ? img : null;
 }
+/** Emoji sticker images (the same 320 px PNGs the server uses). */
+const emojiImgs = new Map();
+function emojiImage(id) {
+  let img = emojiImgs.get(id);
+  if (!img) { img = new Image(); img.src = emojiUrl(id); emojiImgs.set(id, img); }
+  return img.complete && img.naturalWidth ? img : null;
+}
+
 /** Use an already-loaded local image for an asset (no second download). */
 export function primeAsset(assetId, img) { images.set(assetId, img); }
 
@@ -78,8 +88,8 @@ function drawTopLayers(ctx, cw, W, H, layers, t) {
     // server: x = round(fx * W), w = max(1, round(fw * W))
     const px = Math.round(l.x * W) * s, py = Math.round(l.y * H) * s;
     const pw = Math.max(1, Math.round(l.w * W)), ph = Math.max(1, Math.round(l.h * H));
-    if (l.type === 'image') {   // stretched to the box, like the server
-      const img = assetImage(l.asset_id);
+    if (l.type === 'image' || l.type === 'emoji') {   // stretched to the box, like the server
+      const img = l.type === 'emoji' ? emojiImage(l.emoji) : assetImage(l.asset_id);
       if (!img) continue;
       ctx.globalAlpha = l.opacity; ctx.drawImage(img, px, py, pw * s, ph * s); ctx.globalAlpha = 1;
       continue;
@@ -114,12 +124,13 @@ export class Preview {
     if (this.cv.width !== cw || this.cv.height !== ch) { this.cv.width = cw; this.cv.height = ch; }
   }
 
-  draw(p, src, vw, vh, t) {
+  draw(p, src, vw, vh, t, playing = false) {
     const [W, H] = outSize(p.output.format, vw, vh);
     this.resize(W, H);
     const ctx = this.ctx, cw = this.cv.width, ch = this.cv.height;
-    ctx.globalAlpha = 1; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cw, ch);
+    // no frame yet (e.g. while the video is seeking): keep the last picture instead of flashing black
     if (!src || !vw) return;
+    ctx.globalAlpha = 1; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cw, ch);
 
     const img = sourceWithHides(src, vw, vh, p.layers, t);          // 1. hide areas on the source
     const fit = (mode, pos) => {                                     // 2. reframe
@@ -152,5 +163,6 @@ export class Preview {
       }[L.pos];
       ctx.globalAlpha = L.opacity; ctx.drawImage(logo, pos[0], pos[1], lw, lh); ctx.globalAlpha = 1;
     }
+    drawTexts(ctx, p.texts || [], cw / W, W, H, t, p.start, p.end, playing);   // 6. text, above everything
   }
 }

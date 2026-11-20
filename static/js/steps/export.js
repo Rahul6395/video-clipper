@@ -4,6 +4,7 @@
 import { api } from '../api.js';
 import { CFG, buildSpec } from '../project.js';
 import { outSize } from '../preview.js';
+import { fontsReady } from '../text.js';
 import { $, fmtTime, toast } from '../ui.js';
 
 let busy = false, waiting = false;
@@ -53,7 +54,9 @@ async function startExport(app) {
   busy = true; app.render();
   setBar(0); setStatus('Starting…');
   try {
-    const spec = buildSpec(app.project, app.session.sourceId);
+    await fontsReady();   // texts are measured with the real fonts, like the preview
+    const i = app.videoInfo(), [FW, FH] = outSize(app.project.output.format, i.width, i.height);
+    const spec = buildSpec(app.project, app.session.sourceId, FW, FH);
     const { id } = await api.render(spec);
     await poll(id);
     const url = api.downloadUrl(id);
@@ -94,6 +97,7 @@ export function render(app) {
     ['Size', `${CFG.formats[p.output.format].label} · ${W}×${H}`],
     ['Fill', p.output.format === 'original' ? '—' : CFG.modes[p.reframe.mode]],
     ['Layers', visible.length ? `${visible.length}${p.layers.length > visible.length ? ` (+${p.layers.length - visible.length} hidden)` : ''}` : 'none'],
+    ['Texts', (p.texts || []).filter((t) => t.visible).length || 'none'],
     ['Logo / frame', [p.logo && 'logo', p.frame && 'frame'].filter(Boolean).join(' + ') || 'none'],
     ['Audio', p.mute ? 'removed' : 'kept'],
   ];

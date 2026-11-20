@@ -3,16 +3,18 @@
 //
 // A layer: {id, type, name, visible, x, y, w, h, from, to, ...type options}
 //   hide : effect, fill, opacity            shape: shape, fill, opacity, radius, borderOn, border, border_width
-//   image: asset_id, aspect, opacity
+//   image: asset_id, aspect, opacity        emoji: emoji (id from emoji.json), aspect = 1, opacity
 // x, y, w, h are fractions 0-1 (hide = of the source, shape/image = of the output canvas).
 
 import { api } from '../api.js';
 import { Boxes } from '../boxes.js';
+import { openEmojiPicker } from '../emoji.js';
 import { CFG } from '../project.js';
 import { activeAt, outSize, primeAsset } from '../preview.js';
 import { $, clamp, setVal, toast } from '../ui.js';
 
-const ICONS = { hide: '▨', shape: '◆', image: '🖼' };
+const ICONS = { hide: '▨', shape: '◆', image: '🖼', emoji: '😀' };
+const keepsShape = (l) => l.type === 'image' || l.type === 'emoji';   // resize keeps the picture's shape
 const EFFECT_HINTS = {
   blur: 'Strong blur over the area.',
   pixelate: 'Big square blocks. Hides faces and text (a flat colour stays that colour).',
@@ -32,7 +34,7 @@ const outWH = () => { const i = app.videoInfo(); return outSize(app.project.outp
 
 export function select(id) {
   app.session.selected = id;
-  if (id !== null) app.session.tab = 'layers';   // clicking a box opens its properties
+  if (id !== null) { app.session.selText = null; app.session.tab = 'layers'; }   // clicking a box opens its properties
   propsSig = '';
   app.render();
 }
@@ -62,6 +64,7 @@ export function init(a) {
       addLayer(l);
     } catch (err) { toast(err.message, 'err', 6000); }
   });
+  $('#addEmojiL').onclick = (e) => openEmojiPicker(e.currentTarget, (em) => addEmoji(em));
   $('#resetLayers').onclick = () => {
     if (!layers().length) return;
     app.store.set((p) => { p.layers = []; });
@@ -71,6 +74,15 @@ export function init(a) {
 }
 
 const count = (type) => layers().filter((l) => l.type === type).length;
+
+/** Add an emoji sticker (square). near = a text box {x, y, w, h}: put the emoji just right of it. */
+export function addEmoji(em, near = null) {
+  const l = { type: 'emoji', name: em.name, emoji: em.id, aspect: 1, opacity: 1, x: 0, y: 0, w: 0.16, h: 0.1 };
+  fitImage(l, 0.16);
+  if (near) { l.x = clamp(near.x + near.w + 0.01, 0, 1 - l.w); l.y = clamp(near.y + near.h / 2 - l.h / 2, 0, 1 - l.h); }
+  else { l.x = (1 - l.w) / 2; l.y = (1 - l.h) / 2; }
+  addLayer(l);
+}
 
 function addLayer(l) {
   if (layers().length >= CFG.layers.max_layers) return toast(`Max ${CFG.layers.max_layers} layers`, 'warn');
@@ -104,7 +116,7 @@ function fitImage(l, w, [W, H] = outWH()) {
 }
 /** When the output size changes (9:16 <-> 1:1 <-> 16:9), images keep their shape. Call inside store.set. */
 export function refitImages(p, W, H) {
-  for (const l of p.layers) if (l.type === 'image') fitImage(l, l.w, [W, H]);
+  for (const l of p.layers) if (keepsShape(l)) fitImage(l, l.w, [W, H]);
 }
 function keepInside(l) {
   l.w = clamp(l.w, 0.01, 1); l.h = clamp(l.h, 0.01, 1);
@@ -118,7 +130,7 @@ function drag(id, dx, dy, { resize, shift, gesture, first }) {
   const s = dragStart;
   update(id, (l) => {
     if (!resize) { l.x = clamp(s.x + dx, 0, 1 - l.w); l.y = clamp(s.y + dy, 0, 1 - l.h); }
-    else if (l.type === 'image' && !shift) { l.x = s.x; l.y = s.y; fitImage(l, clamp(s.w + dx, 0.01, 1 - s.x)); }
+    else if (keepsShape(l) && !shift) { l.x = s.x; l.y = s.y; fitImage(l, clamp(s.w + dx, 0.01, 1 - s.x)); }
     else { l.w = clamp(s.w + dx, 0.01, 1 - l.x); l.h = clamp(s.h + dy, 0.01, 1 - l.y); }
   }, gesture);   // the whole drag = one undo step
 }
@@ -145,7 +157,8 @@ function renderList() {
   [...all].reverse().forEach((l, k) => {
     const row = document.createElement('div');
     row.className = 'lrow' + (l.id === app.session.selected ? ' sel' : '');
-    row.innerHTML = `<span class="ic">${ICONS[l.type]}</span><span class="nm"></span><span class="tm"></span>
+    const icon = l.type === 'emoji' ? `<img src="/emoji/thumbs/${l.emoji}.png" alt="">` : ICONS[l.type];
+    row.innerHTML = `<span class="ic">${icon}</span><span class="nm"></span><span class="tm"></span>
       <button class="btn eye${l.visible ? '' : ' off'}" title="${l.visible ? 'Hide' : 'Show'} (hidden layers are not exported)" aria-label="Show or hide">👁</button>
       <button class="btn" title="Move up" aria-label="Move up" ${k === 0 ? 'disabled' : ''}>↑</button>
       <button class="btn" title="Move down" aria-label="Move down" ${k === n - 1 ? 'disabled' : ''}>↓</button>
@@ -217,8 +230,8 @@ function buildProps(l) {
   box.querySelectorAll('[data-pos]').forEach((el) => el.addEventListener('change', () => {
     const k = el.dataset.pos, v = clamp((+el.value || 0) / 100, k === 'w' || k === 'h' ? 0.01 : 0, 1);
     update(l.id, (x) => {
-      if (x.type === 'image' && k === 'w') fitImage(x, Math.min(v, 1 - x.x));
-      else if (x.type === 'image' && k === 'h') { const [W, H] = outWH(); fitImage(x, Math.min(1 - x.x, v * H * x.aspect / W)); }
+      if (keepsShape(x) && k === 'w') fitImage(x, Math.min(v, 1 - x.x));
+      else if (keepsShape(x) && k === 'h') { const [W, H] = outWH(); fitImage(x, Math.min(1 - x.x, v * H * x.aspect / W)); }
       else x[k] = v;
       keepInside(x);
     });

@@ -4,8 +4,8 @@ Upload a video **once** → pick the **moments** (start / end) → **adjust** it
 or 16:9, layers, logo, frame) → **export** an MP4. Export as many versions as you like without
 uploading again. One FFmpeg pass does everything.
 
-The full plan (7 phases) is in [docs/FEATURES.md](docs/FEATURES.md). **Done:** Phase 1 (foundation)
-and Phase 2 (layers).
+The full plan (7 phases) is in [docs/FEATURES.md](docs/FEATURES.md). **Done:** Phase 1 (foundation),
+Phase 2 (layers) and Phase 5 (text + emoji stickers). Next: Phase 3 (layouts + facecam), Phase 4 (overlay packs).
 
 ```
 video-clipper/
@@ -14,6 +14,7 @@ video-clipper/
 │   ├── config.py        ← settings (env vars) + loads render/constants.json
 │   ├── sources.py       ← chunked, resumable video upload; frames; 24 h clean-up
 │   ├── assets.py        ← logos / frames / images, uploaded once, used by id
+│   ├── library.py       ← fonts + emoji the app ships with (only ids from the manifests)
 │   ├── jobs.py          ← background jobs + progress %
 │   ├── clipper.py       ← CLI + the old import path (uses app/render)
 │   └── render/
@@ -23,15 +24,19 @@ video-clipper/
 │       ├── layers.py    ← hide areas, shapes, images
 │       ├── reframe.py   ← portrait / square / landscape / original
 │       ├── overlays.py  ← frame + logo
+│       ├── text.py      ← text blocks -> .ass files for libass (+ background boxes)
 │       ├── builder.py   ← puts the steps together, runs ffmpeg
 │       └── core.py      ← shared types, probe(), run_ffmpeg()
 ├── static/
 │   ├── index.html       ← the 4-step wizard
 │   ├── css/app.css
+│   ├── fonts/           ← 8 OFL fonts (ttf/) + licences + fonts.json (shared font numbers)
+│   ├── emoji/           ← 181 Noto Emoji PNGs (+ thumbs/) + emoji.json + licence
 │   └── js/              ← ES modules, no framework
 │       ├── main.js  api.js  store.js (undo)  project.js  upload.js  media.js
-│       ├── timeline.js  preview.js  boxes.js  ui.js
-│       └── steps/  source.js  moments.js  adjust.js  layers.js  export.js
+│       ├── timeline.js  preview.js  boxes.js  ui.js  text.js (layout + drawing)  emoji.js (picker)
+│       └── steps/  source.js  moments.js  adjust.js  layers.js  texts.js  export.js
+├── tools/               ← make_fonts.py, make_emoji.py (run once; their output is committed)
 ├── tests/               ← pytest (test videos are made with ffmpeg)
 ├── docs/FEATURES.md
 ├── requirements.txt / requirements-dev.txt
@@ -69,13 +74,44 @@ docker run -p 8000:8000 -v clipper-storage:/app/storage video-clipper
 |---|---|
 | **1 Source** | Drop a video (up to 10 GB). It is uploaded in 8 MB pieces with progress, speed and time left. You can go on while it uploads – the browser plays your local file. If the upload breaks, pick the same file again: it continues where it stopped. Recent projects are listed so you can open them again (the server keeps the video 24 h). |
 | **2 Moments** | Drag the start / end handles on the timeline, type seconds, or press **I** / **O** at the playhead. Mouse wheel zooms (down to 0.1 s even in a 2-hour video), Shift+wheel or dragging scrolls, the bar below shows the whole video. Thumbnails come from the server. |
-| **3 Adjust** | Left: the source player (hide areas are drawn here). Centre: the output preview with its own play button and a clip timer (0:03 / 0:15). Right: tabs **Framing** (size, fill mode, crop position, logo, frame, audio) and **Layers**. Text and Captions come in later phases. |
+| **3 Adjust** | Left: the source player (hide areas are drawn here). Centre: the output preview with its own play button and a clip timer (0:03 / 0:15). Right: tabs **Framing** (size, fill mode, crop position, logo, frame, audio), **Layers** (hide areas, shapes, images, emoji) and **Text**. Captions come in a later phase. |
 | **4 Export** | Choose quality (Draft = fast, max 720p · Medium · High), export, watch the result and download. "Make another version" goes back to Adjust – no new upload. |
 
 - **Undo / Redo:** Ctrl+Z / Ctrl+Shift+Z (or the ↶ ↷ buttons), 50 steps. A whole drag or slider move is one step. Each tab has a reset button.
 - **Autosave:** every change is saved in the browser (localStorage) for that video.
 - **Formats the browser can't play** (e.g. MPEG-2, some HEVC/ProRes): you see frames from the server instead of the video. Export works normally.
 - **Keys:** Space play/pause · I / O set start/end · ← → move the playhead (step 2) · Delete / arrows / Esc for the selected layer (step 3).
+
+## Text and emoji
+
+**Adjust → Text:** click **+ Add text** or a preset – **Hook title** (big, on a coloured box, pops in),
+**Label** (small, on a white pill) or **Lower third** (name + subtitle, slides in). Type in the box
+(Enter = new line). Drag the text on the preview to move it; drag its corner to make it bigger or smaller.
+
+| Setting | Options |
+|---|---|
+| Font | Anton, Bebas Neue, Montserrat ExtraBold / Black, Poppins Bold / ExtraBold, Bangers, Noto Sans Devanagari Bold (Hindi) |
+| Style | size (px), colour, UPPERCASE, align left / centre / right, outline colour + width, shadow (colour, distance, opacity) |
+| Background box | colour, opacity, padding, rounded corners |
+| Spacing | letter spacing, line height, max width (the text wraps after it) |
+| Time | whole clip or From – To, animation in / out: fade, pop, slide up |
+| Manage | list with 👁 show / hide, ↑ ↓ order, ✕ remove; `Delete`, arrows, `Esc`; undo / redo |
+
+**Emoji:** click **😀 Emoji** (Text or Layers tab), search or pick a category. The emoji is added as a
+sticker you can move, resize (it keeps its shape), fade and time like any layer. When a text is selected,
+the emoji is placed right next to it. Emoji can't be *inside* the text in the video (FFmpeg's text engine
+libass has no colour emoji) – if you type one, it is taken out and you get a hint.
+
+How it matches: the browser wraps and measures the text with the same font files and sends the exact
+lines; the server writes one `.ass` file per text and burns it in with libass, which also shapes Hindi
+correctly. libass sizes fonts by ascent + descent, CSS by 1 em, so `fonts.json` stores
+`ratio = (usWinAscent + usWinDescent) / unitsPerEm` per font and the server uses `ASS size = px × ratio`.
+A test renders text with libass and checks the letters land where the layout maths says (within 2 %).
+In the preview, animations play while the video plays; when paused you see the finished text.
+
+Fonts: SIL Open Font License (licence files in `static/fonts/`). Emoji: Noto Emoji by Google, Apache 2.0
+(`static/emoji/LICENSE-noto-emoji.txt`). To rebuild them: `pip install fonttools`, then
+`python tools/make_fonts.py` and `python tools/make_emoji.py`.
 
 ## Layers
 
@@ -157,6 +193,26 @@ errors. Files are only referenced by `source_id` / `asset_id`, never by path.
 | hide `effect` | `blur` · `pixelate` · `solid` (+ `fill`, `opacity`) · `remove` |
 | shape `shape` | `rect` · `rounded` · `ellipse`, + `fill`, `opacity`, `radius` (fraction of half the shorter side), `border` (`#rrggbb` or null), `border_width` 0–50 px |
 | image | `asset_id`, `opacity` |
+| emoji | `emoji` (an id from `static/emoji/emoji.json`, e.g. `"1f525"` = 🔥), `opacity` |
+
+**Texts** (`"texts": [...]`, max 15, drawn above everything, in list order):
+
+```json
+{"type": "text", "lines": ["THIS CLUTCH", "WAS INSANE"], "font": "montserrat-900", "size": 84,
+ "color": "#ffffff", "outline_color": "#000000", "outline_width": 0,
+ "shadow": {"color": "#000000", "opacity": 0.6, "distance": 6},
+ "align": "center", "letter_spacing": 0, "line_height": 1.1,
+ "box": {"color": "#ff3d6e", "opacity": 0.95, "padding": 28, "radius": 0.35},
+ "x": 0.07, "y": 0.1, "w": 0.86, "h": 0.12, "from": null, "to": null, "anim_in": "pop", "anim_out": "none"}
+```
+
+| Field | Values |
+|---|---|
+| `lines` | 1–12 lines, max 200 characters each, already wrapped by the client. Emoji are removed |
+| `font` | an id from `static/fonts/fonts.json` |
+| `size`, `outline_width`, `letter_spacing`, `box.padding`, `shadow.distance` | pixels at full output size (draft quality scales them) |
+| `x`, `y`, `w`, `h` | the whole block incl. box padding, fractions of the output |
+| `anim_in`, `anim_out` | `none` · `fade` · `pop` · `slide` (0.3 s) |
 
 ### Old one-shot API (still works)
 
@@ -222,8 +278,10 @@ ffmpeg -ss 5 -t 15 -i input.mp4 -i logo.png -filter_complex \
  -map "[vout]" -map "0:a?" -c:v libx264 -crf 23 -c:a aac out.mp4
 ```
 
-The arguments are always a Python list (never a shell string). The server runs ffmpeg with the
-project folder as the working directory, so relative paths inside filters work on Windows too.
+The arguments are always a Python list (never a shell string). ffmpeg runs with the project folder
+as its working directory and temporary files go to `storage/tmp/`, so paths inside filters are short
+relative paths (`ass=filename=storage/tmp/<id>/clip_text_0.ass:fontsdir=static/fonts/ttf`) – no
+Windows `C:` escaping problems.
 
 ## Tests
 

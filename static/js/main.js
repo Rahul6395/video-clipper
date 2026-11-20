@@ -8,6 +8,7 @@ import { api } from './api.js';
 import { Media } from './media.js';
 import { CFG, saveProject, setConfig } from './project.js';
 import { createStore } from './store.js';
+import { loadFonts } from './text.js';
 import { $, $$, debounce, isTyping, toast } from './ui.js';
 import * as stepSource from './steps/source.js';
 import * as stepMoments from './steps/moments.js';
@@ -19,6 +20,8 @@ const STEPS = { 1: stepSource, 2: stepMoments, 3: stepAdjust, 4: stepExport };
 export const app = {
   store: createStore(null),
   session: {
+    selected: null,      // selected layer id (Layers tab)
+    selText: null,       // selected text id (Text tab)
     step: 1,
     reached: 1,          // highest step the user has opened (steps unlock in order)
     file: null,          // the local File (if any)
@@ -123,6 +126,8 @@ async function boot() {
     document.body.innerHTML = `<p style="padding:40px">Could not reach the server: ${e.message}</p>`;
     return;
   }
+  // text fonts load in the background; re-measure the texts when each one arrives
+  loadFonts(() => app.render()).catch(() => toast('Could not load the text fonts', 'err'));
   app.media = new Media({ video: $('#srcVideo'), img: $('#srcFrames'), badge: $('#stageBadge'), empty: $('#stageEmpty') });
 
   // autosave: the project + which step was reached, keyed by the server source id

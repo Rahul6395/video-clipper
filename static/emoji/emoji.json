@@ -1,0 +1,1281 @@
+{
+ "_comment": "Made by tools/make_emoji.py. Images: Noto Emoji by Google, Apache License 2.0.",
+ "categories": [
+  "Smileys",
+  "Hands",
+  "Hearts & signs",
+  "Animals & nature",
+  "Food",
+  "Games & fun",
+  "Objects"
+ ],
+ "emoji": [
+  {
+   "id": "1f600",
+   "char": "😀",
+   "name": "grinning",
+   "keywords": "grinning smile happy",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f602",
+   "char": "😂",
+   "name": "joy",
+   "keywords": "joy laughing tears lol",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f923",
+   "char": "🤣",
+   "name": "rofl",
+   "keywords": "rofl rolling laughing",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f605",
+   "char": "😅",
+   "name": "sweat",
+   "keywords": "sweat smile nervous",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f60a",
+   "char": "😊",
+   "name": "blush",
+   "keywords": "blush smile",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f60d",
+   "char": "😍",
+   "name": "heart",
+   "keywords": "heart eyes love",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f970",
+   "char": "🥰",
+   "name": "love",
+   "keywords": "love hearts",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f618",
+   "char": "😘",
+   "name": "kiss",
+   "keywords": "kiss",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f60e",
+   "char": "😎",
+   "name": "cool",
+   "keywords": "cool sunglasses",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f929",
+   "char": "🤩",
+   "name": "star",
+   "keywords": "star struck wow",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f973",
+   "char": "🥳",
+   "name": "party",
+   "keywords": "party celebrate",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f60f",
+   "char": "😏",
+   "name": "smirk",
+   "keywords": "smirk",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f914",
+   "char": "🤔",
+   "name": "thinking",
+   "keywords": "thinking hmm",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f928",
+   "char": "🤨",
+   "name": "raised",
+   "keywords": "raised eyebrow sus",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f610",
+   "char": "😐",
+   "name": "neutral",
+   "keywords": "neutral",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f644",
+   "char": "🙄",
+   "name": "eye",
+   "keywords": "eye roll",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f634",
+   "char": "😴",
+   "name": "sleeping",
+   "keywords": "sleeping zzz",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f631",
+   "char": "😱",
+   "name": "scream",
+   "keywords": "scream shock",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f62d",
+   "char": "😭",
+   "name": "crying",
+   "keywords": "crying sob",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f621",
+   "char": "😡",
+   "name": "angry",
+   "keywords": "angry rage",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f92f",
+   "char": "🤯",
+   "name": "mind",
+   "keywords": "mind blown",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f633",
+   "char": "😳",
+   "name": "flushed",
+   "keywords": "flushed embarrassed",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f97a",
+   "char": "🥺",
+   "name": "pleading",
+   "keywords": "pleading puppy eyes",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f62c",
+   "char": "😬",
+   "name": "grimacing",
+   "keywords": "grimacing awkward",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f92b",
+   "char": "🤫",
+   "name": "shush",
+   "keywords": "shush quiet",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f921",
+   "char": "🤡",
+   "name": "clown",
+   "keywords": "clown",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f480",
+   "char": "💀",
+   "name": "skull",
+   "keywords": "skull dead",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f47b",
+   "char": "👻",
+   "name": "ghost",
+   "keywords": "ghost boo",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f47d",
+   "char": "👽",
+   "name": "alien",
+   "keywords": "alien",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f916",
+   "char": "🤖",
+   "name": "robot",
+   "keywords": "robot",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f608",
+   "char": "😈",
+   "name": "devil",
+   "keywords": "devil evil",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f648",
+   "char": "🙈",
+   "name": "see",
+   "keywords": "see no evil monkey",
+   "category": "Smileys"
+  },
+  {
+   "id": "1f44d",
+   "char": "👍",
+   "name": "thumbs",
+   "keywords": "thumbs up like yes",
+   "category": "Hands"
+  },
+  {
+   "id": "1f44e",
+   "char": "👎",
+   "name": "thumbs",
+   "keywords": "thumbs down dislike no",
+   "category": "Hands"
+  },
+  {
+   "id": "1f44f",
+   "char": "👏",
+   "name": "clap",
+   "keywords": "clap applause",
+   "category": "Hands"
+  },
+  {
+   "id": "1f64c",
+   "char": "🙌",
+   "name": "raised",
+   "keywords": "raised hands hooray",
+   "category": "Hands"
+  },
+  {
+   "id": "1f44b",
+   "char": "👋",
+   "name": "wave",
+   "keywords": "wave hello bye",
+   "category": "Hands"
+  },
+  {
+   "id": "270c",
+   "char": "✌️",
+   "name": "victory",
+   "keywords": "victory peace",
+   "category": "Hands"
+  },
+  {
+   "id": "1f91e",
+   "char": "🤞",
+   "name": "fingers",
+   "keywords": "fingers crossed luck",
+   "category": "Hands"
+  },
+  {
+   "id": "1f44c",
+   "char": "👌",
+   "name": "ok",
+   "keywords": "ok perfect",
+   "category": "Hands"
+  },
+  {
+   "id": "1f919",
+   "char": "🤙",
+   "name": "call",
+   "keywords": "call me shaka",
+   "category": "Hands"
+  },
+  {
+   "id": "1f4aa",
+   "char": "💪",
+   "name": "muscle",
+   "keywords": "muscle strong flex",
+   "category": "Hands"
+  },
+  {
+   "id": "1f64f",
+   "char": "🙏",
+   "name": "pray",
+   "keywords": "pray please thanks",
+   "category": "Hands"
+  },
+  {
+   "id": "1f440",
+   "char": "👀",
+   "name": "eyes",
+   "keywords": "eyes look",
+   "category": "Hands"
+  },
+  {
+   "id": "1f91d",
+   "char": "🤝",
+   "name": "handshake",
+   "keywords": "handshake deal",
+   "category": "Hands"
+  },
+  {
+   "id": "1f449",
+   "char": "👉",
+   "name": "point",
+   "keywords": "point right",
+   "category": "Hands"
+  },
+  {
+   "id": "1f448",
+   "char": "👈",
+   "name": "point",
+   "keywords": "point left",
+   "category": "Hands"
+  },
+  {
+   "id": "1f446",
+   "char": "👆",
+   "name": "point",
+   "keywords": "point up",
+   "category": "Hands"
+  },
+  {
+   "id": "1f447",
+   "char": "👇",
+   "name": "point",
+   "keywords": "point down",
+   "category": "Hands"
+  },
+  {
+   "id": "261d",
+   "char": "☝️",
+   "name": "index",
+   "keywords": "index up first",
+   "category": "Hands"
+  },
+  {
+   "id": "270b",
+   "char": "✋️",
+   "name": "hand",
+   "keywords": "hand stop high five",
+   "category": "Hands"
+  },
+  {
+   "id": "1fae1",
+   "char": "🫡",
+   "name": "salute",
+   "keywords": "salute",
+   "category": "Hands"
+  },
+  {
+   "id": "2764",
+   "char": "❤️",
+   "name": "red",
+   "keywords": "red heart love",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f9e1",
+   "char": "🧡",
+   "name": "orange",
+   "keywords": "orange heart",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f49b",
+   "char": "💛",
+   "name": "yellow",
+   "keywords": "yellow heart",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f49a",
+   "char": "💚",
+   "name": "green",
+   "keywords": "green heart",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f499",
+   "char": "💙",
+   "name": "blue",
+   "keywords": "blue heart",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f49c",
+   "char": "💜",
+   "name": "purple",
+   "keywords": "purple heart",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f5a4",
+   "char": "🖤",
+   "name": "black",
+   "keywords": "black heart",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f90d",
+   "char": "🤍",
+   "name": "white",
+   "keywords": "white heart",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f494",
+   "char": "💔",
+   "name": "broken",
+   "keywords": "broken heart",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f4af",
+   "char": "💯",
+   "name": "hundred",
+   "keywords": "hundred 100 perfect",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f525",
+   "char": "🔥",
+   "name": "fire",
+   "keywords": "fire lit hot",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "2728",
+   "char": "✨️",
+   "name": "sparkles",
+   "keywords": "sparkles magic",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "2b50",
+   "char": "⭐️",
+   "name": "star",
+   "keywords": "star",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f31f",
+   "char": "🌟",
+   "name": "glowing",
+   "keywords": "glowing star",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f4a5",
+   "char": "💥",
+   "name": "boom",
+   "keywords": "boom collision",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f4a2",
+   "char": "💢",
+   "name": "anger",
+   "keywords": "anger",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f4ac",
+   "char": "💬",
+   "name": "speech",
+   "keywords": "speech bubble chat",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f4ad",
+   "char": "💭",
+   "name": "thought",
+   "keywords": "thought bubble",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "2757",
+   "char": "❗️",
+   "name": "exclamation",
+   "keywords": "exclamation important",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "2753",
+   "char": "❓️",
+   "name": "question",
+   "keywords": "question",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "203c",
+   "char": "‼️",
+   "name": "double",
+   "keywords": "double exclamation",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "2705",
+   "char": "✅️",
+   "name": "check",
+   "keywords": "check done yes",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "274c",
+   "char": "❌️",
+   "name": "cross",
+   "keywords": "cross wrong no",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "26a0",
+   "char": "⚠️",
+   "name": "warning",
+   "keywords": "warning",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f6ab",
+   "char": "🚫",
+   "name": "prohibited",
+   "keywords": "prohibited no",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f534",
+   "char": "🔴",
+   "name": "red",
+   "keywords": "red circle live rec",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f7e2",
+   "char": "🟢",
+   "name": "green",
+   "keywords": "green circle online",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f195",
+   "char": "🆕",
+   "name": "new",
+   "keywords": "new",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f192",
+   "char": "🆒",
+   "name": "cool",
+   "keywords": "cool",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f51e",
+   "char": "🔞",
+   "name": "eighteen",
+   "keywords": "eighteen adult",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "2b06",
+   "char": "⬆️",
+   "name": "arrow",
+   "keywords": "arrow up",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "2b07",
+   "char": "⬇️",
+   "name": "arrow",
+   "keywords": "arrow down",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "27a1",
+   "char": "➡️",
+   "name": "arrow",
+   "keywords": "arrow right",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "2b05",
+   "char": "⬅️",
+   "name": "arrow",
+   "keywords": "arrow left",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "2197",
+   "char": "↗️",
+   "name": "arrow",
+   "keywords": "arrow up right",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f51d",
+   "char": "🔝",
+   "name": "top",
+   "keywords": "top",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f51c",
+   "char": "🔜",
+   "name": "soon",
+   "keywords": "soon",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f504",
+   "char": "🔄",
+   "name": "repeat",
+   "keywords": "repeat refresh",
+   "category": "Hearts & signs"
+  },
+  {
+   "id": "1f436",
+   "char": "🐶",
+   "name": "dog",
+   "keywords": "dog puppy",
+   "category": "Animals & nature"
+  },
+  {
+   "id": "1f431",
+   "char": "🐱",
+   "name": "cat",
+   "keywords": "cat kitty",
+   "category": "Animals & nature"
+  },
+  {
+   "id": "1f981",
+   "char": "🦁",
+   "name": "lion",
+   "keywords": "lion",
+   "category": "Animals & nature"
+  },
+  {
+   "id": "1f438",
+   "char": "🐸",
+   "name": "frog",
+   "keywords": "frog",
+   "category": "Animals & nature"
+  },
+  {
+   "id": "1f435",
+   "char": "🐵",
+   "name": "monkey",
+   "keywords": "monkey",
+   "category": "Animals & nature"
+  },
+  {
+   "id": "1f984",
+   "char": "🦄",
+   "name": "unicorn",
+   "keywords": "unicorn",
+   "category": "Animals & nature"
+  },
+  {
+   "id": "1f40d",
+   "char": "🐍",
+   "name": "snake",
+   "keywords": "snake",
+   "category": "Animals & nature"
+  },
+  {
+   "id": "1f410",
+   "char": "🐐",
+   "name": "goat",
+   "keywords": "goat goat",
+   "category": "Animals & nature"
+  },
+  {
+   "id": "1f988",
+   "char": "🦈",
+   "name": "shark",
+   "keywords": "shark",
+   "category": "Animals & nature"
+  },
+  {
+   "id": "1f414",
+   "char": "🐔",
+   "name": "chicken",
+   "keywords": "chicken",
+   "category": "Animals & nature"
+  },
+  {
+   "id": "1f308",
+   "char": "🌈",
+   "name": "rainbow",
+   "keywords": "rainbow",
+   "category": "Animals & nature"
+  },
+  {
+   "id": "2600",
+   "char": "☀️",
+   "name": "sun",
+   "keywords": "sun sunny",
+   "category": "Animals & nature"
+  },
+  {
+   "id": "1f319",
+   "char": "🌙",
+   "name": "moon",
+   "keywords": "moon night",
+   "category": "Animals & nature"
+  },
+  {
+   "id": "26a1",
+   "char": "⚡️",
+   "name": "lightning",
+   "keywords": "lightning zap fast",
+   "category": "Animals & nature"
+  },
+  {
+   "id": "2744",
+   "char": "❄️",
+   "name": "snowflake",
+   "keywords": "snowflake cold",
+   "category": "Animals & nature"
+  },
+  {
+   "id": "1f30a",
+   "char": "🌊",
+   "name": "wave",
+   "keywords": "wave water",
+   "category": "Animals & nature"
+  },
+  {
+   "id": "1f339",
+   "char": "🌹",
+   "name": "rose",
+   "keywords": "rose flower",
+   "category": "Animals & nature"
+  },
+  {
+   "id": "1f335",
+   "char": "🌵",
+   "name": "cactus",
+   "keywords": "cactus",
+   "category": "Animals & nature"
+  },
+  {
+   "id": "1f340",
+   "char": "🍀",
+   "name": "clover",
+   "keywords": "clover luck",
+   "category": "Animals & nature"
+  },
+  {
+   "id": "1f30d",
+   "char": "🌍",
+   "name": "earth",
+   "keywords": "earth world globe",
+   "category": "Animals & nature"
+  },
+  {
+   "id": "1f355",
+   "char": "🍕",
+   "name": "pizza",
+   "keywords": "pizza",
+   "category": "Food"
+  },
+  {
+   "id": "1f354",
+   "char": "🍔",
+   "name": "burger",
+   "keywords": "burger",
+   "category": "Food"
+  },
+  {
+   "id": "1f35f",
+   "char": "🍟",
+   "name": "fries",
+   "keywords": "fries",
+   "category": "Food"
+  },
+  {
+   "id": "1f32e",
+   "char": "🌮",
+   "name": "taco",
+   "keywords": "taco",
+   "category": "Food"
+  },
+  {
+   "id": "1f37f",
+   "char": "🍿",
+   "name": "popcorn",
+   "keywords": "popcorn movie",
+   "category": "Food"
+  },
+  {
+   "id": "1f369",
+   "char": "🍩",
+   "name": "donut",
+   "keywords": "donut",
+   "category": "Food"
+  },
+  {
+   "id": "1f36a",
+   "char": "🍪",
+   "name": "cookie",
+   "keywords": "cookie",
+   "category": "Food"
+  },
+  {
+   "id": "1f382",
+   "char": "🎂",
+   "name": "cake",
+   "keywords": "cake birthday",
+   "category": "Food"
+  },
+  {
+   "id": "1f366",
+   "char": "🍦",
+   "name": "ice",
+   "keywords": "ice cream",
+   "category": "Food"
+  },
+  {
+   "id": "1f34e",
+   "char": "🍎",
+   "name": "apple",
+   "keywords": "apple",
+   "category": "Food"
+  },
+  {
+   "id": "1f34c",
+   "char": "🍌",
+   "name": "banana",
+   "keywords": "banana",
+   "category": "Food"
+  },
+  {
+   "id": "1f349",
+   "char": "🍉",
+   "name": "watermelon",
+   "keywords": "watermelon",
+   "category": "Food"
+  },
+  {
+   "id": "1f336",
+   "char": "🌶",
+   "name": "hot",
+   "keywords": "hot pepper spicy",
+   "category": "Food"
+  },
+  {
+   "id": "2615",
+   "char": "☕️",
+   "name": "coffee",
+   "keywords": "coffee tea",
+   "category": "Food"
+  },
+  {
+   "id": "1f37a",
+   "char": "🍺",
+   "name": "beer",
+   "keywords": "beer",
+   "category": "Food"
+  },
+  {
+   "id": "1f964",
+   "char": "🥤",
+   "name": "soda",
+   "keywords": "soda drink",
+   "category": "Food"
+  },
+  {
+   "id": "1f377",
+   "char": "🍷",
+   "name": "wine",
+   "keywords": "wine",
+   "category": "Food"
+  },
+  {
+   "id": "1f36b",
+   "char": "🍫",
+   "name": "chocolate",
+   "keywords": "chocolate",
+   "category": "Food"
+  },
+  {
+   "id": "1f3ae",
+   "char": "🎮",
+   "name": "game",
+   "keywords": "game controller gaming",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f579",
+   "char": "🕹",
+   "name": "joystick",
+   "keywords": "joystick arcade",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f3c6",
+   "char": "🏆",
+   "name": "trophy",
+   "keywords": "trophy win champion",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f947",
+   "char": "🥇",
+   "name": "gold",
+   "keywords": "gold medal first",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f3af",
+   "char": "🎯",
+   "name": "target",
+   "keywords": "target bullseye",
+   "category": "Games & fun"
+  },
+  {
+   "id": "26bd",
+   "char": "⚽️",
+   "name": "soccer",
+   "keywords": "soccer football",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f3c0",
+   "char": "🏀",
+   "name": "basketball",
+   "keywords": "basketball",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f3c8",
+   "char": "🏈",
+   "name": "american",
+   "keywords": "american football",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f3b2",
+   "char": "🎲",
+   "name": "dice",
+   "keywords": "dice",
+   "category": "Games & fun"
+  },
+  {
+   "id": "265f",
+   "char": "♟️",
+   "name": "chess",
+   "keywords": "chess",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f389",
+   "char": "🎉",
+   "name": "party",
+   "keywords": "party popper celebrate",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f38a",
+   "char": "🎊",
+   "name": "confetti",
+   "keywords": "confetti",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f381",
+   "char": "🎁",
+   "name": "gift",
+   "keywords": "gift present",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f3b5",
+   "char": "🎵",
+   "name": "music",
+   "keywords": "music note",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f3b6",
+   "char": "🎶",
+   "name": "music",
+   "keywords": "music notes",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f3a4",
+   "char": "🎤",
+   "name": "microphone",
+   "keywords": "microphone sing",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f3a7",
+   "char": "🎧",
+   "name": "headphones",
+   "keywords": "headphones",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f3ac",
+   "char": "🎬",
+   "name": "clapper",
+   "keywords": "clapper movie",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f4f8",
+   "char": "📸",
+   "name": "camera",
+   "keywords": "camera flash photo",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f3a5",
+   "char": "🎥",
+   "name": "movie",
+   "keywords": "movie camera",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f3c1",
+   "char": "🏁",
+   "name": "finish",
+   "keywords": "finish flag race",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f680",
+   "char": "🚀",
+   "name": "rocket",
+   "keywords": "rocket launch",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f6f8",
+   "char": "🛸",
+   "name": "ufo",
+   "keywords": "ufo",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f3ce",
+   "char": "🏎",
+   "name": "racing",
+   "keywords": "racing car",
+   "category": "Games & fun"
+  },
+  {
+   "id": "2694",
+   "char": "⚔️",
+   "name": "swords",
+   "keywords": "swords fight",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f6e1",
+   "char": "🛡",
+   "name": "shield",
+   "keywords": "shield",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f4a3",
+   "char": "💣",
+   "name": "bomb",
+   "keywords": "bomb",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f9e0",
+   "char": "🧠",
+   "name": "brain",
+   "keywords": "brain smart",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f451",
+   "char": "👑",
+   "name": "crown",
+   "keywords": "crown king queen",
+   "category": "Games & fun"
+  },
+  {
+   "id": "1f4b0",
+   "char": "💰",
+   "name": "money",
+   "keywords": "money bag",
+   "category": "Objects"
+  },
+  {
+   "id": "1f4b5",
+   "char": "💵",
+   "name": "dollar",
+   "keywords": "dollar cash",
+   "category": "Objects"
+  },
+  {
+   "id": "1f48e",
+   "char": "💎",
+   "name": "gem",
+   "keywords": "gem diamond",
+   "category": "Objects"
+  },
+  {
+   "id": "1f4c8",
+   "char": "📈",
+   "name": "chart",
+   "keywords": "chart up stonks",
+   "category": "Objects"
+  },
+  {
+   "id": "1f4c9",
+   "char": "📉",
+   "name": "chart",
+   "keywords": "chart down",
+   "category": "Objects"
+  },
+  {
+   "id": "1f514",
+   "char": "🔔",
+   "name": "bell",
+   "keywords": "bell notification subscribe",
+   "category": "Objects"
+  },
+  {
+   "id": "1f4e2",
+   "char": "📢",
+   "name": "loudspeaker",
+   "keywords": "loudspeaker announcement",
+   "category": "Objects"
+  },
+  {
+   "id": "1f4e3",
+   "char": "📣",
+   "name": "megaphone",
+   "keywords": "megaphone",
+   "category": "Objects"
+  },
+  {
+   "id": "1f50a",
+   "char": "🔊",
+   "name": "loud",
+   "keywords": "loud sound",
+   "category": "Objects"
+  },
+  {
+   "id": "1f507",
+   "char": "🔇",
+   "name": "mute",
+   "keywords": "mute",
+   "category": "Objects"
+  },
+  {
+   "id": "1f4a1",
+   "char": "💡",
+   "name": "light",
+   "keywords": "light bulb idea",
+   "category": "Objects"
+  },
+  {
+   "id": "1f511",
+   "char": "🔑",
+   "name": "key",
+   "keywords": "key",
+   "category": "Objects"
+  },
+  {
+   "id": "1f512",
+   "char": "🔒",
+   "name": "lock",
+   "keywords": "lock",
+   "category": "Objects"
+  },
+  {
+   "id": "23f0",
+   "char": "⏰️",
+   "name": "alarm",
+   "keywords": "alarm clock",
+   "category": "Objects"
+  },
+  {
+   "id": "23f3",
+   "char": "⏳️",
+   "name": "hourglass",
+   "keywords": "hourglass time",
+   "category": "Objects"
+  },
+  {
+   "id": "1f4f1",
+   "char": "📱",
+   "name": "phone",
+   "keywords": "phone mobile",
+   "category": "Objects"
+  },
+  {
+   "id": "1f4bb",
+   "char": "💻",
+   "name": "laptop",
+   "keywords": "laptop",
+   "category": "Objects"
+  },
+  {
+   "id": "1f5a5",
+   "char": "🖥",
+   "name": "computer",
+   "keywords": "computer desktop",
+   "category": "Objects"
+  },
+  {
+   "id": "1f4cc",
+   "char": "📌",
+   "name": "pin",
+   "keywords": "pin",
+   "category": "Objects"
+  },
+  {
+   "id": "1f4cd",
+   "char": "📍",
+   "name": "location",
+   "keywords": "location pin",
+   "category": "Objects"
+  },
+  {
+   "id": "1f5ff",
+   "char": "🗿",
+   "name": "moai",
+   "keywords": "moai",
+   "category": "Objects"
+  },
+  {
+   "id": "1f9e8",
+   "char": "🧨",
+   "name": "firecracker",
+   "keywords": "firecracker",
+   "category": "Objects"
+  },
+  {
+   "id": "1f388",
+   "char": "🎈",
+   "name": "balloon",
+   "keywords": "balloon",
+   "category": "Objects"
+  },
+  {
+   "id": "1fa84",
+   "char": "🪄",
+   "name": "magic",
+   "keywords": "magic wand",
+   "category": "Objects"
+  }
+ ]
+}

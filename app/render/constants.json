@@ -1,10 +1,31 @@
 {
   "_comment": "Shared numbers. The Python renderer AND the browser preview read this file (GET /api/config). Change them here only.",
   "formats": {
-    "portrait": {"label": "9:16 Portrait", "size": [1080, 1920]},
-    "square": {"label": "1:1 Square", "size": [1080, 1080]},
-    "landscape": {"label": "16:9 Wide", "size": [1920, 1080]},
-    "original": {"label": "Original", "size": null}
+    "portrait": {
+      "label": "9:16 Portrait",
+      "size": [
+        1080,
+        1920
+      ]
+    },
+    "square": {
+      "label": "1:1 Square",
+      "size": [
+        1080,
+        1080
+      ]
+    },
+    "landscape": {
+      "label": "16:9 Wide",
+      "size": [
+        1920,
+        1080
+      ]
+    },
+    "original": {
+      "label": "Original",
+      "size": null
+    }
   },
   "modes": {
     "cover": "Cover (crop)",
@@ -19,16 +40,38 @@
     "center": "Center"
   },
   "quality": {
-    "draft": {"label": "Draft", "hint": "Fast, small file, max 720p", "crf": 30, "preset": "ultrafast", "max_short_side": 720},
-    "medium": {"label": "Medium", "hint": "Good for social media", "crf": 23, "preset": "veryfast", "max_short_side": null},
-    "high": {"label": "High", "hint": "Best quality, slower", "crf": 19, "preset": "medium", "max_short_side": null}
+    "draft": {
+      "label": "Draft",
+      "hint": "Fast, small file, max 720p",
+      "crf": 30,
+      "preset": "ultrafast",
+      "max_short_side": 720
+    },
+    "medium": {
+      "label": "Medium",
+      "hint": "Good for social media",
+      "crf": 23,
+      "preset": "veryfast",
+      "max_short_side": null
+    },
+    "high": {
+      "label": "High",
+      "hint": "Best quality, slower",
+      "crf": 19,
+      "preset": "medium",
+      "max_short_side": null
+    }
   },
   "defaults": {
     "format": "portrait",
     "mode": "cover",
     "crop_pos": 0.5,
     "quality": "medium",
-    "logo": {"pos": "top-right", "size": 0.18, "opacity": 1.0}
+    "logo": {
+      "pos": "top-right",
+      "size": 0.18,
+      "opacity": 1.0
+    }
   },
   "maths": {
     "logo_margin": 0.04,
@@ -42,7 +85,11 @@
   },
   "layers": {
     "max_layers": 15,
-    "types": ["hide", "shape", "image"],
+    "types": [
+      "hide",
+      "shape",
+      "image"
+    ],
     "hide_effects": {
       "blur": "Blur",
       "pixelate": "Pixelate",
@@ -59,8 +106,47 @@
   },
   "limits": {
     "max_image_mb": 10,
-    "image_ext": [".png", ".jpg", ".jpeg", ".webp"],
-    "video_ext": [".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".3gp", ".ts", ".flv"],
+    "image_ext": [
+      ".png",
+      ".jpg",
+      ".jpeg",
+      ".webp"
+    ],
+    "video_ext": [
+      ".mp4",
+      ".mov",
+      ".m4v",
+      ".mkv",
+      ".webm",
+      ".avi",
+      ".3gp",
+      ".ts",
+      ".flv"
+    ],
     "min_clip_seconds": 0.1
+  },
+  "text": {
+    "_comment": "Text layers. Sizes are in pixels of the full-size output (e.g. 1080 wide). Draft quality scales them.",
+    "max_texts": 15,
+    "max_lines": 12,
+    "max_line_chars": 200,
+    "size_min": 8,
+    "size_max": 400,
+    "outline_max": 30,
+    "padding_max": 200,
+    "shadow_max": 50,
+    "letter_spacing_min": -20,
+    "letter_spacing_max": 100,
+    "line_height_min": 0.7,
+    "line_height_max": 3,
+    "anims": {
+      "none": "None",
+      "fade": "Fade",
+      "pop": "Pop",
+      "slide": "Slide up"
+    },
+    "anim_seconds": 0.3,
+    "slide_distance": 0.04,
+    "pop_overshoot": 1.12
   }
 }

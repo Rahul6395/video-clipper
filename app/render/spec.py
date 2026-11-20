@@ -18,9 +18,13 @@ from __future__ import annotations
 
 from typing import Annotated, Callable, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, field_validator, model_validator
 
-from .core import MAX_BORDER_PX, MAX_LAYERS, QUALITY, ClipOptions, Layer
+from ..config import CONSTANTS
+from ..library import EMOJI, FONTS, emoji_path, strip_emoji
+from .core import MAX_BORDER_PX, MAX_LAYERS, QUALITY, ClipOptions, Layer, TextItem
+
+T = CONSTANTS["text"]
 
 ID = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 Color = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
@@ -102,7 +106,108 @@ class ImageLayer(Box):
     opacity: Frac = 1.0
 
 
-AnyLayer = Annotated[Union[HideLayer, ShapeLayer, ImageLayer], Field(discriminator="type")]
+class EmojiLayer(Box):
+    """An emoji sticker. emoji = an id from static/emoji/emoji.json (e.g. "1f525"), never a path."""
+    type: Literal["emoji"]
+    emoji: Annotated[str, StringConstraints(pattern=r"^[0-9a-f_]{2,60}$")]
+    opacity: Frac = 1.0
+
+    @field_validator("emoji")
+    @classmethod
+    def _known(cls, v):
+        if v not in EMOJI:
+            raise ValueError(f"unknown emoji '{v}'")
+        return v
+
+
+AnyLayer = Annotated[Union[HideLayer, ShapeLayer, ImageLayer, EmojiLayer], Field(discriminator="type")]
+
+
+# ------------------------------------------------------------------ text
+
+Anim = Literal["none", "fade", "pop", "slide"]
+Line = Annotated[str, StringConstraints(max_length=T["max_line_chars"])]
+
+
+class TextBoxStyle(Strict):
+    color: Color = "#000000"
+    opacity: Frac = 0.6
+    padding: Annotated[float, Field(ge=0, le=T["padding_max"])] = 24     # px
+    radius: Frac = 0.3                                                    # of half the shorter side
+
+
+class TextShadow(Strict):
+    color: Color = "#000000"
+    opacity: Frac = 0.6
+    distance: Annotated[float, Field(ge=0, le=T["shadow_max"])] = 6       # px, down-right
+
+
+class TextLayer(Strict):
+    """
+    A text block. The browser has already wrapped it into `lines` (with the same font) and
+    measured the block: x, y, w, h = the whole block incl. box padding, fractions of the output.
+    Text may stick out of the frame a bit, so the box is not forced inside.
+    """
+    type: Literal["text"]
+    lines: Annotated[list[Line], Field(min_length=1, max_length=T["max_lines"])]
+    font: str
+    size: Annotated[float, Field(ge=T["size_min"], le=T["size_max"])]     # px at full output size
+    color: Color = "#ffffff"
+    outline_color: Color = "#000000"
+    outline_width: Annotated[float, Field(ge=0, le=T["outline_max"])] = 0
+    shadow: Optional[TextShadow] = None
+    align: Literal["left", "center", "right"] = "center"
+    letter_spacing: Annotated[float, Field(ge=T["letter_spacing_min"], le=T["letter_spacing_max"])] = 0
+    line_height: Annotated[float, Field(ge=T["line_height_min"], le=T["line_height_max"])] = 1.1
+    box: Optional[TextBoxStyle] = None
+    x: Annotated[float, Field(ge=-1, le=2)]
+    y: Annotated[float, Field(ge=-1, le=2)]
+    w: Annotated[float, Field(gt=0, le=3)]
+    h: Annotated[float, Field(gt=0, le=3)]
+    from_: Optional[Seconds] = Field(None, alias="from")
+    to: Optional[Seconds] = None
+    anim_in: Anim = "none"
+    anim_out: Anim = "none"
+
+    @field_validator("font")
+    @classmethod
+    def _font(cls, v):
+        if v not in FONTS:
+            raise ValueError(f"unknown font '{v}' (use one of: {', '.join(FONTS)})")
+        return v
+
+    @field_validator("lines")
+    @classmethod
+    def _lines(cls, lines):
+        # emoji can't be burned in by libass -> removed (the browser warns the user)
+        lines = [strip_emoji(l) for l in lines]
+        for l in lines:
+            if any(ord(c) < 32 or 0x7F <= ord(c) < 0xA0 for c in l):
+                raise ValueError("lines must not contain control characters (send one string per line)")
+        if not any(l.strip() for l in lines):
+            raise ValueError("the text is empty")
+        return lines
+
+    @model_validator(mode="after")
+    def _times(self):
+        if self.from_ is not None and self.to is not None and self.to <= self.from_:
+            raise ValueError("'to' must be greater than 'from'")
+        return self
+
+    def to_item(self) -> TextItem:
+        f = FONTS[self.font]
+        b, sh = self.box, self.shadow
+        return TextItem(
+            lines=self.lines, font_id=self.font, family=f["family"], ratio=f["ratio"], asc=f["asc"], desc=f["desc"],
+            size=self.size, x=self.x, y=self.y, w=self.w, h=self.h,
+            color=self.color.lower(), outline_color=self.outline_color.lower(), outline_width=self.outline_width,
+            shadow_color=sh.color.lower() if sh else None, shadow_opacity=sh.opacity if sh else 0.6,
+            shadow_distance=sh.distance if sh else 6,
+            align=self.align, letter_spacing=self.letter_spacing, line_height=self.line_height,
+            box_color=b.color.lower() if b else None, box_opacity=b.opacity if b else 0.6,
+            box_padding=b.padding if b else 0, box_radius=b.radius if b else 0.3,
+            start=self.from_, end=self.to, anim_in=self.anim_in, anim_out=self.anim_out,
+        )
 
 
 class RenderSpec(Strict):
@@ -115,6 +220,7 @@ class RenderSpec(Strict):
     logo: Optional[Logo] = None
     mute: bool = False
     layers: Annotated[list[AnyLayer], Field(max_length=MAX_LAYERS)] = []
+    texts: Annotated[list[TextLayer], Field(max_length=T["max_texts"])] = []
 
     @model_validator(mode="after")
     def _check_times(self):
@@ -140,6 +246,8 @@ class RenderSpec(Strict):
                 layer.shape, layer.fill, layer.opacity, layer.radius = l.shape, l.fill.lower(), l.opacity, l.radius
                 layer.border = l.border.lower() if l.border else None
                 layer.border_width = l.border_width
+            elif isinstance(l, EmojiLayer):   # an emoji sticker is drawn like an image layer
+                layer.type, layer.image_path, layer.opacity = "image", emoji_path(l.emoji), l.opacity
             else:
                 layer.image_path, layer.opacity = asset_path(l.asset_id), l.opacity
             layers.append(layer)
@@ -152,7 +260,7 @@ class RenderSpec(Strict):
             logo_size=self.logo.size if self.logo else 0.18,
             logo_opacity=self.logo.opacity if self.logo else 1.0,
             mute=self.mute, crf=q["crf"], preset=q["preset"], max_short_side=q["max_short_side"],
-            layers=layers,
+            layers=layers, texts=[t.to_item() for t in self.texts],
         )
 
 
@@ -164,7 +272,7 @@ def explain(e: ValidationError) -> str:
         # Drop that tag, but keep a real field that happens to be called "shape".
         raw, path = list(err["loc"]), []
         for i, p in enumerate(raw):
-            if p in ("hide", "shape", "image") and i > 0 and isinstance(raw[i - 1], int):
+            if p in ("hide", "shape", "image", "emoji") and i > 0 and isinstance(raw[i - 1], int):
                 continue
             path.append(str(p))
         loc = ".".join(path)

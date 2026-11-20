@@ -1,7 +1,7 @@
 """
 Build the ONE ffmpeg command for a clip:
 
-  source -> hide areas -> reframe -> shape/image layers -> frame -> logo -> encode
+  source -> hide areas -> reframe -> shape/image layers -> frame -> logo -> text -> encode
 
 Each step lives in its own module and adds filters to one Graph.
 """
@@ -9,22 +9,29 @@ Each step lives in its own module and adds filters to one Graph.
 from __future__ import annotations
 
 import os
-import tempfile
+import shutil
+import uuid
+from dataclasses import replace
 from pathlib import Path
 from typing import Callable, Optional
 
+from ..config import ROOT
+from ..library import FONTS_DIR
 from .core import ClipError, ClipOptions, VideoInfo, clamp, full_output_size, output_size, probe, run_ffmpeg
 from .graph import Graph
 from .layers import hide_filters, layer_window, render_layer_assets, top_layer_filters
 from .overlays import frame_filters, logo_filters
 from .reframe import reframe
+from .text import box_animated, text_filters, write_text_files
 
 
 def build_command(src: str, dst: str, o: ClipOptions, info: VideoInfo,
-                  work_dir: Optional[str] = None) -> tuple[list[str], float]:
+                  work_dir: Optional[str] = None, cwd: Optional[str] = None) -> tuple[list[str], float]:
     """
     Return (ffmpeg argument list, clip duration). Arguments are a list -> no shell injection.
-    Shape/image layers are first drawn as PNG files into work_dir (default: next to dst).
+    Shape/image layers and text files are first written into work_dir (default: next to dst).
+    cwd: the folder ffmpeg will run in. Paths inside filters (text .ass files, fonts) are then
+    written relative to it, which avoids Windows "C:" escaping problems.
     """
     start = clamp(o.start, 0, info.duration)
     end = clamp(o.end, 0, info.duration)
@@ -55,11 +62,11 @@ def build_command(src: str, dst: str, o: ClipOptions, info: VideoInfo,
         if visible:
             (hide_layers if layer.type == "hide" else top_layers).append((layer, window))
 
+    wd = work_dir or os.path.dirname(os.path.abspath(dst))
     top_inputs: list[int] = []
     if top_layers:
         stem = Path(dst).stem + "_layer"
-        pngs = render_layer_assets([lay for lay, _ in top_layers], W, H,
-                                   work_dir or os.path.dirname(os.path.abspath(dst)), stem, scale)
+        pngs = render_layer_assets([lay for lay, _ in top_layers], W, H, wd, stem, scale)
         for png in pngs:
             cmd += ["-i", png]
             top_inputs.append(next_input)
@@ -71,8 +78,25 @@ def build_command(src: str, dst: str, o: ClipOptions, info: VideoInfo,
     cur = top_layer_filters(g, top_layers, top_inputs, W, H, cur)        # 3. shapes + images
     if frame_idx is not None:                                            # 4. frame
         cur = frame_filters(g, cur, frame_idx, W, H)
-    if logo_idx is not None:                                             # 5. logo, on top
+    if logo_idx is not None:                                             # 5. logo
         cur = logo_filters(g, cur, logo_idx, W, H, o.logo_pos, o.logo_size, o.logo_opacity)
+
+    # 6. text blocks, above everything. Each one: its box (PNG input) then its letters (libass).
+    texts = []
+    for t in o.texts:
+        visible, window = layer_window(t, start, dur)
+        if visible:
+            texts.append((t, window or (0.0, dur)))
+    if texts:
+        ass_files, boxes = write_text_files(texts, W, H, scale, dur, wd, Path(dst).stem)
+        box_inputs = {}
+        for i, png in boxes.items():
+            # an animated box must be a video stream (looped image) so it can fade
+            cmd += (["-loop", "1", "-t", f"{dur:.3f}", "-i", png] if box_animated(texts[i][0]) else ["-i", png])
+            box_inputs[i] = next_input
+            next_input += 1
+        fontsdir = str(ROOT / FONTS_DIR)
+        cur = text_filters(g, cur, texts, box_inputs, ass_files, W, H, scale, fontsdir, cwd)
     g.add(cur, "format=yuv420p", out="vout")
 
     cmd += ["-filter_complex", g.render(), "-map", "[vout]"]
@@ -91,8 +115,20 @@ def make_clip(src: str, dst: str, opts: ClipOptions,
               info: Optional[VideoInfo] = None, cwd: Optional[str] = None) -> VideoInfo:
     """Probe (unless info is given) + build + run. Returns the source video's info."""
     info = info or probe(src)
-    # layer PNGs go in a temporary folder that is deleted afterwards
-    with tempfile.TemporaryDirectory(prefix="clip_layers_") as tmp:
-        cmd, dur = build_command(src, dst, opts, info, work_dir=tmp)
+    # Layer PNGs and text files go in a temporary folder that is deleted afterwards.
+    # ffmpeg runs in the project root, and the folder is inside it, so filters get short
+    # relative paths like  ass=filename=storage/tmp/<id>/clip_text_0.ass
+    cwd = cwd or str(ROOT)
+    src, dst = os.path.abspath(src), os.path.abspath(dst)
+    # paths from the command line may be relative to where the user is, not to the project root
+    ab = lambda p: os.path.abspath(p) if p else p   # noqa: E731
+    opts = replace(opts, logo_path=ab(opts.logo_path), frame_path=ab(opts.frame_path),
+                   layers=[replace(l, image_path=ab(l.image_path)) for l in opts.layers])
+    tmp = ROOT / "storage" / "tmp" / uuid.uuid4().hex
+    tmp.mkdir(parents=True, exist_ok=True)
+    try:
+        cmd, dur = build_command(src, dst, opts, info, work_dir=str(tmp), cwd=cwd)
         run_ffmpeg(cmd, dur, on_progress, cwd=cwd)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     return info

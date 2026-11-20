@@ -6,6 +6,7 @@ import { CFG, framingDefaults } from '../project.js';
 import { Preview, outSize, primeAsset } from '../preview.js';
 import { $, $$, buildSeg, fmtTime, setSeg, setVal, toast } from '../ui.js';
 import * as layersTab from './layers.js';
+import * as textsTab from './texts.js';
 import { setEnd, setStart } from './moments.js';
 
 let preview = null;
@@ -13,6 +14,7 @@ let preview = null;
 export function init(app) {
   preview = new Preview($('#pv'));
   layersTab.init(app);
+  textsTab.init(app);
 
   // tabs
   for (const t of $$('.tab')) t.addEventListener('click', () => { app.session.tab = t.dataset.tab; app.render(); });
@@ -106,13 +108,14 @@ export function render(app) {
   const i = app.videoInfo(), [W, H] = outSize(p.output.format, i.width, i.height);
   $('#pvSize').textContent = `${W}×${H}`;
   layersTab.render();
+  textsTab.render();
 }
 
 export function frame(app) {
   const p = app.project, m = app.media;
   if (!p) return;
   const i = app.videoInfo();
-  preview.draw(p, m.drawable, i.width, i.height, m.time);
+  preview.draw(p, m.drawable, i.width, i.height, m.time, !m.paused);   // animations play while playing
   // clip-relative player bar: 0:00 / 0:21
   const len = p.end - p.start, rel = Math.min(len, Math.max(0, m.time - p.start));
   const scrub = $('#pvScrub');
@@ -121,11 +124,16 @@ export function frame(app) {
   $('#pvTime').textContent = `${fmtTime(rel, false)} / ${fmtTime(len, false)}`;
   $('#pvPlay').textContent = m.paused ? '▶' : '❚❚';
   // boxes: source picture rect (object-fit: contain) and the preview canvas rect
-  const cv = $('#pv');
-  layersTab.frame(m.pictureRect(), { x: cv.offsetLeft, y: cv.offsetTop, w: cv.clientWidth, h: cv.clientHeight });
+  const cv = $('#pv'), pvRect = { x: cv.offsetLeft, y: cv.offsetTop, w: cv.clientWidth, h: cv.clientHeight };
+  layersTab.frame(m.pictureRect(), pvRect);
+  textsTab.frame(pvRect);
 }
 
 export function onKey(e, app) {
+  // Delete / arrows / Esc act on the selected text or layer
+  if (app.session.selText !== null || app.session.tab === 'text') {
+    if (textsTab.onKey(e)) return;
+  }
   if (app.session.tab === 'layers' || app.session.selected !== null) {
     if (layersTab.onKey(e)) return;
   }

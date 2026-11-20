@@ -69,6 +69,44 @@ class Layer:
 
 
 @dataclass
+class TextItem:
+    """
+    One text block, burned in with libass. The browser already broke it into `lines`
+    (with the same font), so the preview and the export break lines in the same places.
+    Pixel values are for the FULL-size output; draft quality scales them.
+    x, y, w, h = the whole block incl. the box padding, as fractions of the output canvas.
+    """
+    lines: list[str]
+    font_id: str
+    family: str                     # font family name inside the .ttf (e.g. "vcf-anton")
+    ratio: float                    # (winAscent + winDescent) / unitsPerEm  -> ASS size = px * ratio
+    asc: float                      # winAscent / unitsPerEm
+    desc: float                     # winDescent / unitsPerEm
+    size: float                     # CSS-style font size in px
+    x: float
+    y: float
+    w: float
+    h: float
+    color: str = "#ffffff"
+    outline_color: str = "#000000"
+    outline_width: float = 0
+    shadow_color: Optional[str] = None   # None = no shadow
+    shadow_opacity: float = 0.6
+    shadow_distance: float = 6
+    align: str = "center"           # left | center | right
+    letter_spacing: float = 0
+    line_height: float = 1.1        # line distance = line_height * size
+    box_color: Optional[str] = None # None = no background box
+    box_opacity: float = 0.6
+    box_padding: float = 24
+    box_radius: float = 0.3
+    start: Optional[float] = None   # source seconds
+    end: Optional[float] = None
+    anim_in: str = "none"           # none | fade | pop | slide
+    anim_out: str = "none"
+
+
+@dataclass
 class ClipOptions:
     """Everything the renderer needs, with real file paths (the API works with ids)."""
     start: float
@@ -85,6 +123,7 @@ class ClipOptions:
     crf: int = 23                  # quality: lower = better + bigger file (18-28 is normal)
     preset: str = "veryfast"
     layers: list[Layer] = field(default_factory=list)  # in order bottom -> top
+    texts: list[TextItem] = field(default_factory=list)  # drawn above the logo, bottom -> top
     max_short_side: Optional[int] = None  # e.g. 720 for draft quality (None = full size)
 
 

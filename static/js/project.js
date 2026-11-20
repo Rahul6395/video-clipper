@@ -4,6 +4,7 @@
 // Things that must NOT be undone (upload progress, video info, current step) live in
 // `session` in main.js instead.
 
+import { textSpec } from './text.js';
 import { r4 } from './ui.js';
 
 export let CFG = null;   // /api/config (constants.json) – the same numbers the server uses
@@ -22,7 +23,8 @@ export function newProject(source, duration) {
     frame: null,            // {asset_id, name}
     logo: null,             // {asset_id, name, pos, size, opacity}
     mute: false,
-    layers: [],             // bottom -> top
+    layers: [],             // bottom -> top (hide areas, shapes, images, emoji stickers)
+    texts: [],              // text blocks, drawn above everything (see text.js)
     nextLayerId: 1,
   };
 }
@@ -67,7 +69,8 @@ export function findRecentFor(file) {
 }
 
 /* ---------------- RenderSpec for POST /api/render ---------------- */
-export function buildSpec(p, sourceId) {
+// W, H = the full-size output, needed to wrap and measure the texts like the preview does
+export function buildSpec(p, sourceId, W, H) {
   const layers = p.layers.filter((l) => l.visible).map((l) => {
     const d = { type: l.type, x: r4(l.x), y: r4(l.y), w: Math.max(0.01, r4(l.w)), h: Math.max(0.01, r4(l.h)),
                 from: l.from == null ? null : +(+l.from).toFixed(3), to: l.to == null ? null : +(+l.to).toFixed(3) };
@@ -79,11 +82,14 @@ export function buildSpec(p, sourceId) {
     } else if (l.type === 'shape') {
       Object.assign(d, { shape: l.shape, fill: l.fill, opacity: r4(l.opacity), radius: r4(l.radius),
                          border: l.borderOn ? l.border : null, border_width: l.borderOn ? Math.round(l.border_width) : 0 });
+    } else if (l.type === 'emoji') {
+      d.emoji = l.emoji; d.opacity = r4(l.opacity);
     } else {
       d.asset_id = l.asset_id; d.opacity = r4(l.opacity);
     }
     return d;
   });
+  const texts = (p.texts || []).filter((t) => t.visible).map((t) => textSpec(t, W, H)).filter(Boolean);
   return {
     source_id: sourceId,
     start: +p.start.toFixed(3),
@@ -94,5 +100,6 @@ export function buildSpec(p, sourceId) {
     logo: p.logo ? { asset_id: p.logo.asset_id, pos: p.logo.pos, size: r4(p.logo.size), opacity: r4(p.logo.opacity) } : null,
     mute: !!p.mute,
     layers,
+    texts,
   };
 }

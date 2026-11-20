@@ -234,3 +234,29 @@ canvas#pv { max-width: 100%; max-height: 62vh; width: auto; height: auto; border
   .qcards { grid-template-columns: 1fr }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important } }
+
+/* ---------- emoji picker ---------- */
+.emoji-pop { position: fixed; z-index: 60; background: var(--panel3); border: 1px solid var(--line2); border-radius: 12px; padding: 10px;
+             box-shadow: var(--shadow); animation: fade .15s ease }
+.emoji-pop input[type=search] { width: 100%; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px }
+.emoji-cats { display: flex; gap: 4px; flex-wrap: wrap; margin: 8px 0 }
+.chip { background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; font-size: 12px; cursor: pointer; color: var(--muted) }
+.chip:hover { color: var(--text) }
+.chip.on { background: var(--accent); border-color: var(--accent); color: #fff }
+.emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 2px; max-height: 240px; overflow-y: auto }
+.emoji-btn { background: none; border: 1px solid transparent; border-radius: 8px; padding: 4px; cursor: pointer; aspect-ratio: 1 }
+.emoji-btn:hover, .emoji-btn:focus-visible { background: var(--panel2); border-color: var(--line2) }
+.emoji-btn img { width: 100%; height: 100%; display: block }
+.lrow .ic img { width: 16px; height: 16px; vertical-align: -3px }
+
+/* ---------- text tab ---------- */
+.presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px }
+.presets .btn { font-size: 12px; padding: 6px 4px }
+textarea.txt { width: 100%; min-height: 64px; resize: vertical; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
+               padding: 8px 9px; font: inherit; line-height: 1.35 }
+textarea.txt:focus { border-color: var(--accent2); outline: none }
+.subhead { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--faint); margin: 14px 0 8px; display: flex; align-items: center; gap: 8px }
+.subhead::after { content: ""; flex: 1; height: 1px; background: var(--line) }
+.inline { display: flex; gap: 8px; align-items: center }
+.inline > * { flex: 1 }
+.inline > input[type=color], .inline > .check { flex: none }
