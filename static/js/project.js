@@ -1,0 +1,98 @@
+// The project = everything the user edits. It is plain JSON (no File / Image objects),
+// so it can be cloned for undo, saved to localStorage and sent to the server.
+//
+// Things that must NOT be undone (upload progress, video info, current step) live in
+// `session` in main.js instead.
+
+import { r4 } from './ui.js';
+
+export let CFG = null;   // /api/config (constants.json) – the same numbers the server uses
+export function setConfig(c) { CFG = c; }
+
+export function newProject(source, duration) {
+  const d = CFG.defaults;
+  return {
+    version: 1,
+    source,                 // {filename, size, lastModified} – which local file this project is for
+    start: 0,
+    // default clip: the whole video if it is short, else the first 30 s
+    end: duration ? (duration <= 60 ? duration : 30) : 0,
+    output: { format: d.format, quality: d.quality },
+    reframe: { mode: d.mode, crop_pos: d.crop_pos },
+    frame: null,            // {asset_id, name}
+    logo: null,             // {asset_id, name, pos, size, opacity}
+    mute: false,
+    layers: [],             // bottom -> top
+    nextLayerId: 1,
+  };
+}
+
+export function framingDefaults(p) {
+  const d = CFG.defaults;
+  p.output.format = d.format;
+  p.reframe = { mode: d.mode, crop_pos: d.crop_pos };
+  p.frame = null; p.logo = null; p.mute = false;
+}
+
+/* ---------------- autosave (localStorage, one record per source) ---------------- */
+const KEY = (id) => `vc:project:${id}`;
+const RECENT = 'vc:recent';
+
+function read(key) {
+  try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
+}
+function write(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage full or blocked: not fatal */ }
+}
+
+// id = the server source id. It is kept outside the project (in the session), because
+// undo must never bring back an older value of it.
+export function saveProject(id, project, extra = {}) {
+  if (!id || !project) return;
+  write(KEY(id), { project, ...extra, savedAt: Date.now() });
+  const recent = (read(RECENT) || []).filter((r) => r.id !== id);
+  recent.unshift({ id, filename: project.source.filename, size: project.source.size,
+                   lastModified: project.source.lastModified, duration: extra.duration || null, savedAt: Date.now() });
+  write(RECENT, recent.slice(0, 8));
+}
+export const loadProject = (id) => read(KEY(id));
+export const recentProjects = () => read(RECENT) || [];
+export function forgetProject(id) {
+  try { localStorage.removeItem(KEY(id)); } catch { /* ignore */ }
+  write(RECENT, recentProjects().filter((r) => r.id !== id));
+}
+/** A recent project made from this same local file (name + size + date match). */
+export function findRecentFor(file) {
+  return recentProjects().find((r) => r.filename === file.name && r.size === file.size && r.lastModified === file.lastModified);
+}
+
+/* ---------------- RenderSpec for POST /api/render ---------------- */
+export function buildSpec(p, sourceId) {
+  const layers = p.layers.filter((l) => l.visible).map((l) => {
+    const d = { type: l.type, x: r4(l.x), y: r4(l.y), w: Math.max(0.01, r4(l.w)), h: Math.max(0.01, r4(l.h)),
+                from: l.from == null ? null : +(+l.from).toFixed(3), to: l.to == null ? null : +(+l.to).toFixed(3) };
+    if (d.x + d.w > 1) d.x = r4(1 - d.w);   // rounding must not push the box outside
+    if (d.y + d.h > 1) d.y = r4(1 - d.h);
+    if (l.type === 'hide') {
+      d.effect = l.effect;
+      if (l.effect === 'solid') { d.fill = l.fill; d.opacity = r4(l.opacity); }
+    } else if (l.type === 'shape') {
+      Object.assign(d, { shape: l.shape, fill: l.fill, opacity: r4(l.opacity), radius: r4(l.radius),
+                         border: l.borderOn ? l.border : null, border_width: l.borderOn ? Math.round(l.border_width) : 0 });
+    } else {
+      d.asset_id = l.asset_id; d.opacity = r4(l.opacity);
+    }
+    return d;
+  });
+  return {
+    source_id: sourceId,
+    start: +p.start.toFixed(3),
+    end: +p.end.toFixed(3),
+    output: { ...p.output },
+    reframe: { mode: p.reframe.mode, crop_pos: r4(p.reframe.crop_pos) },
+    frame: p.frame ? { asset_id: p.frame.asset_id } : null,
+    logo: p.logo ? { asset_id: p.logo.asset_id, pos: p.logo.pos, size: r4(p.logo.size), opacity: r4(p.logo.opacity) } : null,
+    mute: !!p.mute,
+    layers,
+  };
+}

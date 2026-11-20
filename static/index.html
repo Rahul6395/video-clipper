@@ -4,896 +4,251 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Video Clipper</title>
-<style>
-  :root{
-    --bg:#0e1014; --panel:#171a21; --panel2:#1f232c; --line:#2a2f3a;
-    --text:#e9ecf1; --muted:#9aa3b2; --accent:#ff3d6e; --accent2:#ffb800; --ok:#2ecc71; --err:#ff5a5a;
-  }
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-  header{display:flex;align-items:center;gap:10px;padding:14px 22px;border-bottom:1px solid var(--line)}
-  header h1{font-size:17px;margin:0;font-weight:650;letter-spacing:.2px}
-  header .dot{width:10px;height:10px;border-radius:50%;background:var(--accent)}
-  main{max-width:1500px;margin:0 auto;padding:20px}
-  .drop{border:2px dashed var(--line);border-radius:14px;padding:60px 20px;text-align:center;color:var(--muted);cursor:pointer;transition:.15s}
-  .drop:hover,.drop.over{border-color:var(--accent);color:var(--text);background:#ff3d6e0d}
-  .drop b{display:block;font-size:18px;color:var(--text);margin-bottom:6px}
-  /* 3 columns on wide screens: source | preview + export | settings */
-  .grid{display:grid;gap:20px;align-items:start;
-        grid-template-columns:minmax(0,1.4fr) minmax(0,.85fr) minmax(0,1fr);
-        grid-template-areas:"src out set"}
-  .a-src{grid-area:src}.a-out{grid-area:out}.a-set{grid-area:set}
-  @media (max-width:1200px){.grid{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);grid-template-areas:"src set" "out set"}}
-  @media (max-width:860px){.grid{grid-template-columns:1fr;grid-template-areas:"src" "set" "out"}}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
-  .card h2{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:0 0 12px;font-weight:600}
-  video#src{width:100%;max-height:52vh;background:#000;border-radius:10px;display:block;object-fit:contain}
-  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-  .row + .row{margin-top:10px}
-  .spacer{flex:1}
-  button,.btn{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer}
-  button:hover{border-color:#3b4250}
-  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;padding:12px 18px;width:100%;font-size:15px}
-  button.primary:disabled{opacity:.5;cursor:not-allowed}
-  button.small{padding:4px 8px;font-size:12px}
-  input[type=number]{width:90px;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 8px;font:inherit}
-  select{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 8px;font:inherit}
-  label.lbl{color:var(--muted);font-size:12px;display:block;margin-bottom:4px}
-  .kbd{font:11px ui-monospace,monospace;border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--muted)}
-  .time{font-variant-numeric:tabular-nums;color:var(--muted)}
-  .time b{color:var(--text)}
-
-  /* dual-thumb trim slider */
-  .range{position:relative;height:40px;margin:14px 0 4px}
-  .range .track{position:absolute;left:0;right:0;top:16px;height:8px;background:#2c313c;border-radius:4px}
-  .range .sel{position:absolute;top:16px;height:8px;background:var(--accent);border-radius:4px}
-  .range .head{position:absolute;top:8px;width:2px;height:24px;background:#fff;opacity:.8;pointer-events:none}
-  .range input{position:absolute;inset:0;width:100%;height:40px;margin:0;background:none;pointer-events:none;-webkit-appearance:none;appearance:none}
-  .range input::-webkit-slider-runnable-track{background:none}
-  .range input::-webkit-slider-thumb{pointer-events:auto;-webkit-appearance:none;width:14px;height:32px;border-radius:4px;background:#fff;border:3px solid var(--accent);cursor:ew-resize}
-  .range input::-moz-range-track{background:none}
-  .range input::-moz-range-thumb{pointer-events:auto;width:10px;height:28px;border-radius:4px;background:#fff;border:3px solid var(--accent);cursor:ew-resize}
-
-  /* settings */
-  .seg{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
-  .seg label{flex:1;text-align:center;padding:7px 4px;border-radius:7px;cursor:pointer;color:var(--muted);font-size:13px;user-select:none}
-  .seg input{display:none}
-  .seg label:has(input:checked){background:var(--accent);color:#fff}
-  .seg.disabled{opacity:.4;pointer-events:none}
-  .set{margin-bottom:16px}
-  .set:last-child{margin-bottom:0}
-  input[type=range].plain{width:100%;accent-color:var(--accent)}
-  .file{display:flex;align-items:center;gap:8px}
-  .file .name{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
-  .thumb{width:38px;height:38px;border-radius:6px;background:#0008 center/contain no-repeat;border:1px solid var(--line);flex:none}
-  .hint{color:var(--muted);font-size:12px;margin-top:4px}
-  .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-
-  /* preview */
-  .preview-wrap{position:relative;display:flex;justify-content:center;background:repeating-conic-gradient(#1b1e25 0 25%,#15181e 0 50%) 0 0/20px 20px;border-radius:10px;padding:14px}
-  canvas#pv{max-width:100%;max-height:58vh;width:auto;height:auto;border-radius:6px;box-shadow:0 6px 30px #0008;display:block}
-  .bar{height:10px;background:var(--panel2);border-radius:5px;overflow:hidden;margin-top:10px}
-  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .3s}
-  #status{margin-top:8px;color:var(--muted);min-height:20px}
-  #status.err{color:var(--err)}
-  #result video{width:100%;max-height:60vh;background:#000;border-radius:10px;margin-top:10px}
-  #result a.btn{display:inline-block;margin-top:10px;text-decoration:none;background:var(--ok);border-color:var(--ok);color:#06210f;font-weight:600}
-  .hidden{display:none!important}
-
-  /* layers: boxes drawn over the source video and the preview canvas */
-  .stage{position:relative}
-  .ov{position:absolute;pointer-events:none}            /* only the boxes catch the mouse */
-  .lbox{position:absolute;pointer-events:auto;border:1px dashed #ffffffb0;outline:1px solid #0006;cursor:move;touch-action:none}
-  .lbox.sel{border:2px solid var(--accent2);outline:none;z-index:2}
-  .lbox.off{opacity:.35}                                /* outside its time range right now */
-  .lbox .tag{position:absolute;left:0;top:-18px;font-size:11px;line-height:16px;padding:0 5px;border-radius:4px;background:#000a;color:#fff;white-space:nowrap;pointer-events:none}
-  .lbox.sel .tag{background:var(--accent2);color:#000}
-  .lbox .rs{position:absolute;right:-7px;bottom:-7px;width:13px;height:13px;border-radius:3px;background:#fff;border:2px solid var(--accent);cursor:nwse-resize}
-  .layer-add{display:flex;gap:6px;flex-wrap:wrap}
-  .layer-add button{flex:1}
-  .layer-add button:disabled{opacity:.4;cursor:not-allowed}
-  .llist{margin-top:10px;display:flex;flex-direction:column;gap:4px}
-  .lrow{display:flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px 6px;cursor:pointer}
-  .lrow.sel{border-color:var(--accent2)}
-  .lrow .ic{width:20px;text-align:center;color:var(--muted)}
-  .lrow .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .lrow button{padding:2px 7px;font-size:12px;background:none;border-color:transparent}
-  .lrow button:hover{border-color:var(--line)}
-  .lrow button.eye.off{opacity:.35;text-decoration:line-through}
-  .lrow button:disabled{opacity:.25;cursor:default}
-  .props{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
-  .props .set{margin-bottom:12px}
-  .four{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-  .four input[type=number],.two input[type=number]{width:100%}
-  input[type=color]{width:44px;height:32px;padding:0 2px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;vertical-align:middle}
-  .empty{color:var(--muted);font-size:12px;padding:6px 2px}
-  input.txt{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 8px;font:inherit}
-</style>
+<link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<header><span class="dot"></span><h1>Video Clipper</h1><span class="spacer"></span><span class="time">Trim · Reframe · Layers · Logo · Frame</span></header>
+<!-- Header: steps of the wizard, undo/redo, upload status -->
+<header class="top">
+  <div class="brand"><span class="dot"></span><span class="nm">Video Clipper</span></div>
+  <ol class="steps" id="steps" aria-label="Steps">
+    <li><button class="step-btn" data-step="1"><span class="n">1</span><span class="lb">Source</span></button></li>
+    <li class="step-sep" aria-hidden="true"></li>
+    <li><button class="step-btn" data-step="2"><span class="n">2</span><span class="lb">Moments</span></button></li>
+    <li class="step-sep" aria-hidden="true"></li>
+    <li><button class="step-btn" data-step="3"><span class="n">3</span><span class="lb">Adjust</span></button></li>
+    <li class="step-sep" aria-hidden="true"></li>
+    <li><button class="step-btn" data-step="4"><span class="n">4</span><span class="lb">Export</span></button></li>
+  </ol>
+  <div class="top-tools">
+    <div class="pill hidden" id="uploadPill" role="status"></div>
+    <button class="btn ghost icon" id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+    <button class="btn ghost icon" id="redoBtn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
+  </div>
+</header>
 
 <main>
-  <!-- step 1: pick a video -->
-  <label id="drop" class="drop">
-    <b>Drop a video here or click to choose</b>
-    MP4, MOV, WEBM, MKV · up to 500 MB
-    <input id="file" type="file" accept="video/*" hidden>
-  </label>
+  <!-- ============ Step 1: Source ============ -->
+  <section class="view s1" data-view="1">
+    <h1 class="page-title">Choose a video</h1>
+    <p class="page-sub">It is uploaded once. After that you can make as many clips from it as you like.</p>
 
-  <div id="editor" class="grid hidden">
-    <!-- source + trim -->
-    <div class="a-src">
-      <div class="card">
-        <h2>Source &amp; trim</h2>
-        <div class="stage" id="srcStage">
-          <video id="src" controls playsinline preload="metadata"></video>
-          <div class="ov" id="srcOv"></div>
-        </div>
+    <label class="drop" id="drop" tabindex="0">
+      <span class="ic" aria-hidden="true">🎬</span>
+      <span class="big">Drop a video here or click to choose</span>
+      MP4, MOV, MKV, WEBM, AVI… · up to <span id="maxSize">10 GB</span>
+      <input id="fileInput" type="file" accept="video/*,.mkv,.ts,.flv" hidden>
+    </label>
 
-        <div class="range" id="range">
-          <div class="track"></div><div class="sel" id="sel"></div><div class="head" id="head"></div>
-          <input id="rStart" type="range" min="0" max="1" step="0.01" value="0" aria-label="Start">
-          <input id="rEnd" type="range" min="0" max="1" step="0.01" value="1" aria-label="End">
+    <div class="card hidden" id="fileCard" style="margin-top:16px">
+      <div class="filecard">
+        <div class="thumb" id="fileThumb"></div>
+        <div style="flex:1;min-width:0">
+          <div class="name" id="fileName"></div>
+          <div class="muted small" id="fileMeta"></div>
+          <div class="bar" id="upBar" style="margin-top:10px"><i></i></div>
+          <div class="stats" id="upStats"></div>
         </div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn sm hidden" id="upRetry">↻ Retry upload</button>
+        <span class="spacer"></span>
+        <button class="btn sm" id="changeFile">Choose another video</button>
+      </div>
+      <div class="notice warn hidden" id="codecNote" style="margin-top:12px"></div>
+    </div>
 
-        <div class="row">
-          <div><label class="lbl">Start (sec)</label><input id="nStart" type="number" min="0" step="0.1"></div>
-          <button id="setStart" title="Shortcut: I">Set start here <span class="kbd">I</span></button>
-          <div class="spacer"></div>
-          <button id="setEnd" title="Shortcut: O">Set end here <span class="kbd">O</span></button>
-          <div><label class="lbl">End (sec)</label><input id="nEnd" type="number" min="0" step="0.1"></div>
-        </div>
-        <div class="row">
-          <button id="playClip">▶ Play clip</button>
-          <span class="time">Clip length: <b id="clipLen">0:00.0</b> of <span id="fullLen">0:00.0</span></span>
-          <div class="spacer"></div>
-          <button id="changeVideo" class="small">Change video</button>
-        </div>
+    <div class="card hidden" id="recentCard" style="margin-top:16px">
+      <div class="card-h"><h2>Continue a recent project</h2></div>
+      <div class="recent" id="recentList"></div>
+    </div>
+  </section>
+
+  <!-- ============ Step 2: Moments ============ -->
+  <section class="view s2 hidden" data-view="2">
+    <div class="card" style="padding:12px">
+      <div id="stageSlot2"></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>Clip</h2></div>
+      <div class="field">
+        <span class="lbl">Length</span>
+        <div class="cliplen" id="clipLen">0:00.0</div>
+        <div class="muted small">of <span id="fullLen">0:00.0</span></div>
+      </div>
+      <div class="field timebox">
+        <div><label class="lbl" for="nStart">Start (sec)</label><input id="nStart" type="number" min="0" step="0.1"></div>
+        <button class="btn" id="setStart" title="Set start at the playhead (I)">Set here <span class="kbd">I</span></button>
+      </div>
+      <div class="field timebox">
+        <div><label class="lbl" for="nEnd">End (sec)</label><input id="nEnd" type="number" min="0" step="0.1"></div>
+        <button class="btn" id="setEnd" title="Set end at the playhead (O)">Set here <span class="kbd">O</span></button>
+      </div>
+      <div class="field">
+        <button class="btn block" id="playClip">▶ Play clip <span class="kbd">Space</span></button>
+      </div>
+      <div class="hint">Drag the handles on the timeline, or play the video and press <span class="kbd">I</span> / <span class="kbd">O</span>.
+        Arrows move the playhead (0.1 s, <span class="kbd">Shift</span> 1 s).</div>
+    </div>
+    <div class="card tl-card">
+      <div class="tl-tools">
+        <div class="card-h" style="margin:0"><h2>Timeline</h2></div>
+        <span class="spacer"></span>
+        <span class="muted small" id="tlZoomLabel"></span>
+        <button class="btn sm icon" id="tlOut" title="Zoom out" aria-label="Zoom out">−</button>
+        <button class="btn sm icon" id="tlIn" title="Zoom in" aria-label="Zoom in">+</button>
+        <button class="btn sm" id="tlSel" title="Zoom to the clip">Zoom to clip</button>
+        <button class="btn sm" id="tlFit" title="Show the whole video">Whole video</button>
+      </div>
+      <div class="tl" id="timeline">
+        <canvas class="main" aria-label="Timeline: drag the handles to set start and end"></canvas>
+        <canvas class="over" aria-label="Overview: drag to scroll"></canvas>
+      </div>
+      <div class="hint">Mouse wheel = zoom · <span class="kbd">Shift</span>+wheel or drag the empty area = scroll · click = move the playhead</div>
+    </div>
+  </section>
+
+  <!-- ============ Step 3: Adjust ============ -->
+  <section class="view s3 hidden" data-view="3">
+    <div class="card" style="padding:12px">
+      <div class="card-h"><h2>Source</h2><span class="spacer"></span><span class="muted small">Hide areas are drawn here</span></div>
+      <div id="stageSlot3"></div>
+    </div>
+
+    <div class="card" style="padding:12px">
+      <div class="card-h"><h2>Preview</h2><span class="spacer"></span><span class="muted small" id="pvSize"></span></div>
+      <div class="preview-wrap" id="pvWrap"><canvas id="pv" width="405" height="720"></canvas><div class="ov" id="pvOv"></div></div>
+      <div class="player-bar">
+        <button class="btn icon" id="pvPlay" aria-label="Play preview" title="Play / pause (Space)">▶</button>
+        <input type="range" id="pvScrub" min="0" max="1" step="0.01" value="0" aria-label="Position in the clip">
+        <span class="mono small" id="pvTime">0:00 / 0:00</span>
       </div>
     </div>
 
-    <!-- live preview + export -->
-    <div class="a-out">
-      <div class="card">
-        <h2>Output preview</h2>
-        <div class="preview-wrap" id="pvWrap"><canvas id="pv" width="405" height="720"></canvas><div class="ov" id="pvOv"></div></div>
-        <div class="hint" style="text-align:center">The exported clip will look like this</div>
-        <div style="margin-top:14px">
-          <button id="exportBtn" class="primary">Export clip</button>
-          <div class="bar hidden" id="bar"><i id="barFill"></i></div>
-          <div id="status"></div>
-          <div id="result" class="hidden">
-            <video id="outVideo" controls playsinline></video>
-            <a id="dl" class="btn" download>⬇ Download MP4</a>
-          </div>
-        </div>
+    <div class="card col-tabs">
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" data-tab="framing" aria-selected="true">Framing</button>
+        <button class="tab" role="tab" data-tab="layers" aria-selected="false">Layers <span id="layerCount" class="muted"></span></button>
+        <button class="tab" role="tab" data-tab="text" aria-selected="false">Text<span class="soon">soon</span></button>
+        <button class="tab" role="tab" data-tab="captions" aria-selected="false">Captions<span class="soon">soon</span></button>
       </div>
-    </div>
 
-    <!-- settings -->
-    <div class="a-set">
-      <div class="card">
-        <h2>Settings</h2>
-
-        <div class="set">
-          <label class="lbl">Size</label>
-          <div class="seg" id="fmtSeg">
-            <label><input type="radio" name="format" value="portrait" checked>9:16 Portrait</label>
-            <label><input type="radio" name="format" value="square">1:1 Square</label>
-            <label><input type="radio" name="format" value="landscape">16:9 Wide</label>
-            <label><input type="radio" name="format" value="original">Original</label>
+      <!-- Framing -->
+      <div class="tab-panel" data-panel="framing">
+        <div class="section">
+          <div class="field"><span class="lbl">Size</span><div class="seg" id="fmtSeg"></div></div>
+          <div class="field" id="modeField"><span class="lbl">How to fill the frame</span><div class="seg" id="modeSeg"></div></div>
+          <div class="field" id="cropField">
+            <label class="lbl" for="cropPos">Crop position <span class="val" id="cropVal"></span></label>
+            <input id="cropPos" type="range" min="0" max="100" step="1">
+            <div class="hint">Slide to keep the important part in view.</div>
           </div>
         </div>
-
-        <div class="set">
-          <label class="lbl">How to fill the frame</label>
-          <div class="seg" id="modeSeg">
-            <label><input type="radio" name="mode" value="cover" checked>Cover (crop)</label>
-            <label><input type="radio" name="mode" value="blur">Blur background</label>
-            <label><input type="radio" name="mode" value="fit">Black bars</label>
-          </div>
-        </div>
-
-        <div class="set" id="cropSet">
-          <label class="lbl">Crop position — slide to keep the important part in view</label>
-          <input id="cropPos" class="plain" type="range" min="0" max="100" value="50">
-        </div>
-
-        <div class="set">
-          <label class="lbl">Logo / watermark</label>
-          <div class="file">
-            <div class="thumb" id="logoThumb"></div>
-            <span class="name" id="logoName">No logo</span>
-            <label class="btn small">Choose<input id="logoFile" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
-            <button class="small hidden" id="logoClear">✕</button>
-          </div>
+        <div class="section">
+          <h3>Logo</h3>
+          <div class="asset-row" id="logoRow"></div>
           <div id="logoOpts" class="hidden" style="margin-top:10px">
-            <div class="two">
-              <div><label class="lbl">Position</label>
-                <select id="logoPos" style="width:100%">
-                  <option value="top-left">Top left</option>
-                  <option value="top-right" selected>Top right</option>
-                  <option value="bottom-left">Bottom left</option>
-                  <option value="bottom-right">Bottom right</option>
-                  <option value="center">Center</option>
-                </select></div>
-              <div><label class="lbl">Opacity <span id="logoOpVal">100%</span></label>
-                <input id="logoOp" class="plain" type="range" min="10" max="100" value="100"></div>
+            <div class="grid2 field">
+              <div><label class="lbl" for="logoPos">Position</label><select id="logoPos"></select></div>
+              <div><label class="lbl" for="logoOp">Opacity <span class="val" id="logoOpVal"></span></label>
+                <input id="logoOp" type="range" min="10" max="100"></div>
             </div>
-            <label class="lbl" style="margin-top:8px">Size <span id="logoSizeVal">18%</span> of width</label>
-            <input id="logoSize" class="plain" type="range" min="5" max="60" value="18">
+            <label class="lbl" for="logoSize">Size <span class="val" id="logoSizeVal"></span></label>
+            <input id="logoSize" type="range" min="5" max="60">
           </div>
         </div>
-
-        <div class="set">
-          <label class="lbl">Frame (overlay)</label>
-          <div class="file">
-            <div class="thumb" id="frameThumb"></div>
-            <span class="name" id="frameName">No frame</span>
-            <label class="btn small">Choose<input id="frameFile" type="file" accept="image/png,image/webp" hidden></label>
-            <button class="small hidden" id="frameClear">✕</button>
-          </div>
-          <div class="hint">PNG with a transparent middle. Best at the output size (e.g. 1080×1920 for portrait) — it is stretched to fit.</div>
+        <div class="section">
+          <h3>Frame</h3>
+          <div class="asset-row" id="frameRow"></div>
+          <div class="hint">PNG with a transparent middle, stretched over the whole video (best at the output size, e.g. 1080×1920).</div>
         </div>
-
-        <div class="set">
-          <label class="row" style="gap:8px;cursor:pointer"><input id="mute" type="checkbox"> Remove audio</label>
+        <div class="section">
+          <label class="check"><input id="mute" type="checkbox"> Remove audio</label>
         </div>
+        <div class="row"><span class="spacer"></span><button class="btn sm" id="resetFraming">Reset framing</button></div>
       </div>
 
-      <!-- layers: hide areas (on the source), shapes + images (on the output) -->
-      <div class="card" style="margin-top:20px">
-        <h2>Layers <span id="layerCount" style="text-transform:none;letter-spacing:0"></span></h2>
+      <!-- Layers -->
+      <div class="tab-panel hidden" data-panel="layers">
         <div class="layer-add">
-          <button id="addHide" title="Blur, pixelate, cover or remove a part of the original video">+ Hide area</button>
-          <button id="addShape" title="Rectangle, rounded box or circle on the output">+ Shape</button>
-          <label class="btn" id="addImageBtn" style="flex:1;text-align:center" title="PNG / JPG / WEBP on the output">+ Image
+          <button class="btn" id="addHide" title="Blur, pixelate, cover or remove a part of the original video">+ Hide area</button>
+          <button class="btn" id="addShape" title="Rectangle, rounded box or circle on the output">+ Shape</button>
+          <label class="btn" id="addImageBtn" title="PNG / JPG / WEBP on the output">+ Image
             <input id="addImage" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
         </div>
         <div class="llist" id="layerList"></div>
-        <div class="hint">Top of the list = drawn on top. Hide areas are always applied to the original video first.
-          Drag boxes to move, corner to resize (images keep their shape; hold <span class="kbd">Shift</span> to stretch).
+        <div class="hint">Top of the list = drawn on top. Hide areas always apply to the original video first.
+          Drag a box to move it, its corner to resize (images keep their shape; hold <span class="kbd">Shift</span> to stretch).
           <span class="kbd">Del</span> remove · <span class="kbd">←↑→↓</span> nudge · <span class="kbd">Esc</span> deselect</div>
         <div class="props hidden" id="layerProps"></div>
+        <div class="row" style="margin-top:14px"><span class="spacer"></span><button class="btn sm" id="resetLayers">Remove all layers</button></div>
+      </div>
+
+      <div class="tab-panel hidden" data-panel="text">
+        <div class="soon-panel"><span class="ic">🔤</span>Text layers (hooks, titles, labels) are coming in a later update.</div>
+      </div>
+      <div class="tab-panel hidden" data-panel="captions">
+        <div class="soon-panel"><span class="ic">💬</span>Automatic captions are coming in a later update.</div>
       </div>
     </div>
-  </div>
+  </section>
+
+  <!-- ============ Step 4: Export ============ -->
+  <section class="view s4 hidden" data-view="4">
+    <div class="stack">
+      <div class="card">
+        <div class="card-h"><h2>Quality</h2></div>
+        <div class="qcards" id="qualityCards"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Summary</h2></div>
+        <dl class="summary" id="summary"></dl>
+      </div>
+      <div class="card">
+        <button class="btn primary big block" id="exportBtn">Export clip</button>
+        <div class="bar hidden" id="exBar" style="margin-top:12px"><i></i></div>
+        <div class="muted small" id="exStatus" style="margin-top:8px;min-height:18px" role="status"></div>
+      </div>
+    </div>
+    <div class="stack">
+      <div class="card result">
+        <div class="card-h"><h2>Result</h2></div>
+        <div id="resultEmpty" class="empty">Your exported clip will appear here. You can go back, change anything and export again — no new upload needed.</div>
+        <div id="resultBox" class="hidden">
+          <video id="outVideo" controls playsinline></video>
+          <div class="row" style="margin-top:10px">
+            <a class="btn ok" id="dlBtn" download>⬇ Download MP4</a>
+            <button class="btn" id="againBtn">✎ Make another version</button>
+          </div>
+        </div>
+      </div>
+      <div class="card hidden" id="exportsCard">
+        <div class="card-h"><h2>Exports in this session</h2></div>
+        <div class="exports" id="exportsList"></div>
+      </div>
+    </div>
+  </section>
 </main>
 
-<script>
-const $ = (s) => document.querySelector(s);
-const FORMATS = { portrait: [1080, 1920], square: [1080, 1080], landscape: [1920, 1080], original: null };
+<!-- The ONE source player. It is moved into step 2 or step 3 when needed. -->
+<div class="hidden">
+  <div class="stage" id="stage">
+    <video id="srcVideo" controls playsinline preload="metadata"></video>
+    <img class="frames hidden" id="srcFrames" alt="Frame from the server">
+    <div class="stage-empty hidden" id="stageEmpty">No video yet</div>
+    <span class="badge hidden" id="stageBadge">Server frames</span>
+    <div class="ov" id="srcOv"></div>
+  </div>
+</div>
 
-const video = $('#src'), canvas = $('#pv'), ctx = canvas.getContext('2d');
-const state = { file: null, start: 0, end: 0, dur: 0, playingClip: false,
-                logoFile: null, logoImg: null, frameFile: null, frameImg: null, busy: false };
+<footer class="foot">
+  <button class="btn" id="backBtn">← Back</button>
+  <span class="msg" id="footMsg"></span>
+  <span class="spacer"></span>
+  <button class="btn primary" id="nextBtn">Next →</button>
+</footer>
 
-const radio = (name) => document.querySelector(`input[name=${name}]:checked`).value;
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const fmt = (t) => { t = Math.max(0, t || 0); const m = Math.floor(t / 60); return `${m}:${(t - m * 60).toFixed(1).padStart(4, '0')}`; };
+<div class="toasts" id="toasts" aria-live="polite"></div>
 
-/* ---------------- 1. load video ---------------- */
-const drop = $('#drop');
-$('#file').addEventListener('change', (e) => e.target.files[0] && loadVideo(e.target.files[0]));
-['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
-['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
-drop.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f) loadVideo(f); });
-$('#changeVideo').onclick = () => $('#file').click();
-
-function loadVideo(file) {
-  if (!file.type.startsWith('video/') && !/\.(mp4|mov|m4v|mkv|webm|avi|3gp)$/i.test(file.name)) {
-    return alert('Please choose a video file');
-  }
-  state.file = file;
-  if (video.src) URL.revokeObjectURL(video.src);
-  video.src = URL.createObjectURL(file);
-  drop.classList.add('hidden');
-  $('#editor').classList.remove('hidden');
-  resetResult();
-}
-
-video.addEventListener('loadedmetadata', () => {
-  state.dur = video.duration;
-  for (const r of [$('#rStart'), $('#rEnd')]) r.max = state.dur;
-  $('#nStart').max = $('#nEnd').max = state.dur;
-  $('#fullLen').textContent = fmt(state.dur);
-  setStart(0); setEnd(state.dur);
-  resizeCanvas();
-});
-video.addEventListener('error', () => setStatus("This browser can't play this file. Try an MP4 (H.264) video.", true));
-
-/* ---------------- 2. trim ---------------- */
-function setStart(v, seek) {
-  state.start = clamp(+v || 0, 0, Math.max(0, state.end - 0.1));
-  if (seek) video.currentTime = state.start;
-  syncTrim();
-}
-function setEnd(v, seek) {
-  state.end = clamp(+v || 0, state.start + 0.1, state.dur);
-  if (seek) video.currentTime = state.end;
-  syncTrim();
-}
-function syncTrim() {
-  $('#rStart').value = state.start; $('#rEnd').value = state.end;
-  $('#nStart').value = state.start.toFixed(2); $('#nEnd').value = state.end.toFixed(2);
-  const d = state.dur || 1;
-  $('#sel').style.left = (state.start / d * 100) + '%';
-  $('#sel').style.width = ((state.end - state.start) / d * 100) + '%';
-  $('#clipLen').textContent = fmt(state.end - state.start);
-}
-$('#rStart').addEventListener('input', (e) => setStart(e.target.value, true));
-$('#rEnd').addEventListener('input', (e) => setEnd(e.target.value, true));
-$('#nStart').addEventListener('change', (e) => setStart(e.target.value, true));
-$('#nEnd').addEventListener('change', (e) => setEnd(e.target.value, true));
-$('#setStart').onclick = () => setStart(video.currentTime);
-$('#setEnd').onclick = () => setEnd(video.currentTime);
-$('#playClip').onclick = () => { video.currentTime = state.start; state.playingClip = true; video.play(); };
-video.addEventListener('pause', () => { state.playingClip = false; });
-// true while the user is typing in a box (checkboxes / radio buttons don't count)
-const isTyping = (el) => /SELECT|TEXTAREA/.test(el.tagName) || el.isContentEditable ||
-  (el.tagName === 'INPUT' && !/^(checkbox|radio|button|file)$/.test(el.type));
-document.addEventListener('keydown', (e) => {
-  if (!state.file || isTyping(document.activeElement)) return;
-  if (e.key === 'i' || e.key === 'I') setStart(video.currentTime);
-  if (e.key === 'o' || e.key === 'O') setEnd(video.currentTime);
-  layerKeys(e);
-});
-
-/* ---------------- 3. settings ---------------- */
-document.querySelectorAll('input[name=format], input[name=mode]').forEach((r) => r.addEventListener('change', onSettings));
-function onSettings() {
-  const f = radio('format'), m = radio('mode');
-  $('#modeSeg').classList.toggle('disabled', f === 'original');
-  $('#cropSet').classList.toggle('hidden', f === 'original' || m !== 'cover');
-  resizeCanvas();
-  refitImages();   // images keep their shape when the canvas shape changes
-}
-$('#logoOp').oninput = (e) => { $('#logoOpVal').textContent = e.target.value + '%'; };
-$('#logoSize').oninput = (e) => { $('#logoSizeVal').textContent = e.target.value + '%'; };
-
-function pickImage(input, key, nameEl, thumbEl, clearBtn, extra) {
-  input.addEventListener('change', () => {
-    const f = input.files[0]; if (!f) return;
-    const img = new Image();
-    img.onload = () => { state[key + 'Img'] = img; };
-    img.src = URL.createObjectURL(f);
-    state[key + 'File'] = f;
-    nameEl.textContent = f.name;
-    thumbEl.style.backgroundImage = `url(${img.src})`;
-    clearBtn.classList.remove('hidden'); extra && extra.classList.remove('hidden');
-    input.value = '';
-  });
-  clearBtn.addEventListener('click', () => {
-    state[key + 'File'] = state[key + 'Img'] = null;
-    nameEl.textContent = key === 'logo' ? 'No logo' : 'No frame';
-    thumbEl.style.backgroundImage = '';
-    clearBtn.classList.add('hidden'); extra && extra.classList.add('hidden');
-  });
-}
-pickImage($('#logoFile'), 'logo', $('#logoName'), $('#logoThumb'), $('#logoClear'), $('#logoOpts'));
-pickImage($('#frameFile'), 'frame', $('#frameName'), $('#frameThumb'), $('#frameClear'));
-
-/* ---------------- 4. live preview (same maths as the ffmpeg filters) ---------------- */
-function outSize() {
-  const f = radio('format');
-  return f === 'original' ? [video.videoWidth || 1280, video.videoHeight || 720] : FORMATS[f];
-}
-function resizeCanvas() {
-  const [W, H] = outSize(), k = 720 / Math.max(W, H);
-  canvas.width = Math.round(W * k); canvas.height = Math.round(H * k);
-}
-// src = the video, or the offscreen canvas with the hide areas already applied
-function drawFit(src, cw, ch, vw, vh, mode, p) {
-  const s = mode === 'cover' ? Math.max(cw / vw, ch / vh) : Math.min(cw / vw, ch / vh);
-  const dw = vw * s, dh = vh * s;
-  ctx.drawImage(src, (cw - dw) * p, (ch - dh) * p, dw, dh);
-}
-function draw() {
-  const cw = canvas.width, ch = canvas.height, vw = video.videoWidth, vh = video.videoHeight;
-  ctx.globalAlpha = 1; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cw, ch);
-  if (vw) {
-    const f = radio('format'), m = radio('mode'), p = $('#cropPos').value / 100;
-    const src = sourceWithHides(video.currentTime);   // 1. hide areas on the source
-    if (f === 'original') ctx.drawImage(src, 0, 0, cw, ch);   // 2. reframe
-    else if (m === 'cover') drawFit(src, cw, ch, vw, vh, 'cover', p);
-    else if (m === 'fit') drawFit(src, cw, ch, vw, vh, 'fit', 0.5);
-    else {
-      ctx.save(); ctx.filter = `blur(${Math.round(cw * 0.05)}px) brightness(0.88)`;
-      ctx.translate(-cw * 0.05, -ch * 0.05); ctx.scale(1.1, 1.1); // hide soft blur edges
-      drawFit(src, cw, ch, vw, vh, 'cover', 0.5); ctx.restore();
-      drawFit(src, cw, ch, vw, vh, 'fit', 0.5);
-    }
-    drawTopLayers(video.currentTime);                 // 3. shapes + images
-    if (state.frameImg) ctx.drawImage(state.frameImg, 0, 0, cw, ch);
-    if (state.logoImg) {
-      const img = state.logoImg, lw = cw * $('#logoSize').value / 100, lh = lw * img.height / img.width, mg = cw * 0.04;
-      const pos = {
-        'top-left': [mg, mg], 'top-right': [cw - lw - mg, mg],
-        'bottom-left': [mg, ch - lh - mg], 'bottom-right': [cw - lw - mg, ch - lh - mg],
-        center: [(cw - lw) / 2, (ch - lh) / 2],
-      }[$('#logoPos').value];
-      ctx.globalAlpha = $('#logoOp').value / 100; ctx.drawImage(img, pos[0], pos[1], lw, lh); ctx.globalAlpha = 1;
-    }
-  }
-  // stop at the end point when using "Play clip"
-  if (state.playingClip && video.currentTime >= state.end) { video.pause(); video.currentTime = state.end; }
-  if (state.dur) $('#head').style.left = (video.currentTime / state.dur * 100) + '%';
-  syncOverlays();
-  requestAnimationFrame(draw);
-}
-requestAnimationFrame(draw);
-
-/* ---------------- 4b. layers: hide areas, shapes, images ----------------
-   Every layer is stored as fractions 0-1 (x, y = top-left corner, w, h = size):
-     hide areas      -> fractions of the SOURCE video (boxes drawn over the <video>)
-     shapes / images -> fractions of the OUTPUT canvas (boxes drawn over the preview)
-   state.layers is in render order: index 0 = bottom. The list shows the top one first. */
-const MAX_LAYERS = 15;
-state.layers = [];
-state.sel = null;          // id of the selected layer
-let layerSeq = 1;
-const ICONS = { hide: '▨', shape: '◆', image: '🖼' };
-const EFFECTS = { blur: 'Blur', pixelate: 'Pixelate', solid: 'Solid colour', remove: 'Remove (fill from around)' };
-const EFFECT_HINTS = {
-  blur: 'Strong blur over the area.',
-  pixelate: 'Big square blocks. Hides faces and text (flat colours stay the same colour).',
-  solid: 'Covers the area with a colour.',
-  remove: 'Fills the area from the pixels around it. Best for small, fixed watermarks. (The preview shows a blur instead.)',
-};
-const SHAPES = { rect: 'Rectangle', rounded: 'Rounded rectangle', ellipse: 'Circle / ellipse' };
-const r4 = (v) => Math.round(v * 10000) / 10000;
-const layerById = (id) => state.layers.find((l) => l.id === id);
-const selLayer = () => layerById(state.sel);
-const countOf = (type) => state.layers.filter((l) => l.type === type).length;
-
-function addLayer(l) {
-  if (state.layers.length >= MAX_LAYERS) return;
-  l.id = layerSeq++;
-  l.visible = true; l.from = null; l.to = null;
-  state.layers.push(l);            // new layers go on top
-  state.sel = l.id;
-  refreshLayers();
-}
-$('#addHide').onclick = () => addLayer({
-  type: 'hide', name: `Hide area ${countOf('hide') + 1}`, effect: 'blur',
-  x: 0.65, y: 0.05, w: 0.3, h: 0.25, fill: '#000000', opacity: 1,
-});
-$('#addShape').onclick = () => addLayer({
-  type: 'shape', name: `Shape ${countOf('shape') + 1}`, shape: 'rounded',
-  x: 0.05, y: 0.78, w: 0.9, h: 0.14, fill: '#000000', opacity: 0.6, radius: 0.3,
-  borderOn: false, border: '#ffffff', border_width: 4,
-});
-$('#addImage').addEventListener('change', (e) => {
-  const f = e.target.files[0]; e.target.value = '';
-  if (!f) return;
-  if (!/\.(png|jpe?g|webp)$/i.test(f.name)) return alert('Please choose a PNG, JPG or WEBP image');
-  if (f.size > 10 * 1024 * 1024) return alert('Image is larger than 10 MB');
-  const img = new Image();
-  img.onload = () => {
-    const l = { type: 'image', name: f.name, file: f, img, aspect: img.naturalWidth / img.naturalHeight,
-                x: 0, y: 0, w: 0.3, h: 0.1, opacity: 1 };
-    fitImage(l, 0.3);
-    l.x = (1 - l.w) / 2; l.y = (1 - l.h) / 2;
-    addLayer(l);
-  };
-  img.onerror = () => alert('Could not read this image');
-  img.src = URL.createObjectURL(f);
-});
-
-// Set an image layer's width and work out the height that keeps the picture's shape
-// on the current output canvas (fractions of W and H are not the same size in pixels).
-function fitImage(l, w) {
-  const [W, H] = outSize();
-  l.w = w; l.h = w * W / (H * l.aspect);
-  if (l.y + l.h > 1) { l.h = Math.max(0.01, 1 - l.y); l.w = l.h * H * l.aspect / W; }
-  if (l.x + l.w > 1) { l.w = Math.max(0.01, 1 - l.x); l.h = l.w * W / (H * l.aspect); }
-  l.w = Math.max(0.01, l.w); l.h = Math.max(0.01, l.h);
-}
-function refitImages() {   // called when the output size changes (9:16 <-> 1:1 <-> 16:9)
-  if (!state.layers) return;
-  for (const l of state.layers) if (l.type === 'image') fitImage(l, l.w);
-}
-
-function removeLayer(id) {
-  const l = layerById(id); if (!l) return;
-  if (l.img) URL.revokeObjectURL(l.img.src);
-  state.layers = state.layers.filter((x) => x.id !== id);
-  if (state.sel === id) state.sel = null;
-  refreshLayers();
-}
-function moveLayer(id, dir) {   // dir +1 = up (towards the top), -1 = down
-  const i = state.layers.findIndex((l) => l.id === id), j = i + dir;
-  if (i < 0 || j < 0 || j >= state.layers.length) return;
-  [state.layers[i], state.layers[j]] = [state.layers[j], state.layers[i]];
-  refreshLayers();
-}
-function select(id) { state.sel = id; refreshLayers(); }
-
-/* ---- the list ---- */
-function refreshLayers() {
-  const list = $('#layerList'), n = state.layers.length;
-  list.innerHTML = '';
-  if (!n) list.innerHTML = '<div class="empty">No layers yet. Hide a watermark or facecam, add a caption bar or a sticker.</div>';
-  [...state.layers].reverse().forEach((l, k) => {
-    const row = document.createElement('div');
-    row.className = 'lrow' + (l.id === state.sel ? ' sel' : '');
-    row.innerHTML = `<span class="ic">${ICONS[l.type]}</span><span class="nm"></span>
-      <button class="eye${l.visible ? '' : ' off'}" title="Show / hide">👁</button>
-      <button title="Move up" ${k === 0 ? 'disabled' : ''}>↑</button>
-      <button title="Move down" ${k === n - 1 ? 'disabled' : ''}>↓</button>
-      <button title="Remove">✕</button>`;
-    row.querySelector('.nm').textContent = l.name;   // textContent: file names are not HTML
-    const [eye, up, down, del] = row.querySelectorAll('button');
-    row.onclick = () => select(l.id);
-    eye.onclick = (e) => { e.stopPropagation(); l.visible = !l.visible; refreshLayers(); };
-    up.onclick = (e) => { e.stopPropagation(); moveLayer(l.id, +1); };
-    down.onclick = (e) => { e.stopPropagation(); moveLayer(l.id, -1); };
-    del.onclick = (e) => { e.stopPropagation(); removeLayer(l.id); };
-    list.appendChild(row);
-  });
-  const full = n >= MAX_LAYERS;
-  $('#layerCount').textContent = n ? `(${n}/${MAX_LAYERS})` : '';
-  $('#addHide').disabled = $('#addShape').disabled = $('#addImage').disabled = full;
-  $('#addImageBtn').style.opacity = full ? 0.4 : '';
-  buildBoxes();
-  buildProps();
-}
-
-/* ---- properties of the selected layer ---- */
-function buildProps() {
-  const box = $('#layerProps'), l = selLayer();
-  box.classList.toggle('hidden', !l);
-  if (!l) { box.innerHTML = ''; return; }
-  const opts = (o, v) => Object.entries(o).map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${t}</option>`).join('');
-  const pct = (v) => Math.round(v * 100);
-  const slider = (k, label) => `<label class="lbl">${label} <span data-v="${k}">${pct(l[k])}%</span></label>
-    <input data-k="${k}" class="plain" type="range" min="0" max="100">`;
-
-  let h = `<div class="set"><label class="lbl">Name</label><input data-k="name" type="text" maxlength="40" class="txt"></div>`;
-  if (l.type === 'hide') {
-    h += `<div class="set"><label class="lbl">Effect</label><select data-k="effect" style="width:100%">${opts(EFFECTS, l.effect)}</select>
-      <div class="hint">${EFFECT_HINTS[l.effect]}</div></div>`;
-    if (l.effect === 'solid') {
-      h += `<div class="set two"><div><label class="lbl">Colour</label><input data-k="fill" type="color"></div>
-        <div>${slider('opacity', 'Opacity')}</div></div>`;
-    }
-  } else if (l.type === 'shape') {
-    h += `<div class="set"><label class="lbl">Shape</label><select data-k="shape" style="width:100%">${opts(SHAPES, l.shape)}</select></div>
-      <div class="set two"><div><label class="lbl">Fill colour</label><input data-k="fill" type="color"></div>
-      <div>${slider('opacity', 'Fill opacity')}</div></div>`;
-    if (l.shape === 'rounded') h += `<div class="set">${slider('radius', 'Corner radius')}</div>`;
-    h += `<div class="set"><label class="row" style="gap:8px;cursor:pointer"><input data-k="borderOn" type="checkbox"> Border</label>`;
-    if (l.borderOn) {
-      h += `<div class="two" style="margin-top:6px"><div><label class="lbl">Colour</label><input data-k="border" type="color"></div>
-        <div><label class="lbl">Width (px at export size)</label><input data-k="border_width" type="number" min="0" max="50" step="1"></div></div>`;
-    }
-    h += `</div>`;
-  } else {
-    h += `<div class="set">${slider('opacity', 'Opacity')}</div>`;
-  }
-  h += `<div class="set"><label class="lbl">Position &amp; size (% of the ${l.type === 'hide' ? 'source video' : 'output'})</label>
-    <div class="four">${['x', 'y', 'w', 'h'].map((k) => `<div><label class="lbl">${k.toUpperCase()}</label>
-      <input data-pos="${k}" type="number" step="0.5" min="0" max="100"></div>`).join('')}</div></div>`;
-  const ranged = l.from !== null;
-  h += `<div class="set"><label class="lbl">Show</label>
-    <div class="seg"><label><input type="radio" name="lt" value="all"${ranged ? '' : ' checked'}>Whole clip</label>
-    <label><input type="radio" name="lt" value="range"${ranged ? ' checked' : ''}>From – To</label></div>`;
-  if (ranged) {
-    h += `<div class="two" style="margin-top:8px">
-      <div><label class="lbl">From (sec)</label><input data-t="from" type="number" min="0" step="0.1">
-        <button class="small" data-set="from" style="margin-top:4px;width:100%">Set from here</button></div>
-      <div><label class="lbl">To (sec)</label><input data-t="to" type="number" min="0" step="0.1">
-        <button class="small" data-set="to" style="margin-top:4px;width:100%">Set to here</button></div>
-    </div><div class="hint">Seconds of the original video (the playhead above).</div>`;
-  }
-  h += `</div>`;
-  box.innerHTML = h;
-
-  // put the current values in, and save every change straight into the layer
-  box.querySelectorAll('[data-k]').forEach((el) => {
-    const k = el.dataset.k;
-    if (el.type === 'checkbox') el.checked = !!l[k];
-    else if (el.type === 'range') el.value = Math.round(l[k] * 100);
-    else el.value = l[k];
-    const live = el.type === 'range' || el.type === 'color' || el.type === 'text';
-    el.addEventListener(live ? 'input' : 'change', () => {
-      if (el.type === 'checkbox') l[k] = el.checked;
-      else if (el.type === 'range') { l[k] = el.value / 100; box.querySelector(`[data-v=${k}]`).textContent = el.value + '%'; }
-      else if (el.type === 'number') { l[k] = clamp(Math.round(+el.value || 0), 0, 50); el.value = l[k]; }
-      else l[k] = el.value;
-      if (k === 'name') {   // rename without rebuilding (keeps the cursor in the box)
-        const nm = $('#layerList .lrow.sel .nm'); if (nm) nm.textContent = l.name;
-        buildBoxes();
-      }
-      if (['effect', 'shape', 'borderOn'].includes(k)) buildProps();   // shows / hides fields
-    });
-  });
-  box.querySelectorAll('[data-pos]').forEach((el) => el.addEventListener('change', () => {
-    const k = el.dataset.pos, v = clamp((+el.value || 0) / 100, k === 'w' || k === 'h' ? 0.01 : 0, 1);
-    if (l.type === 'image' && k === 'w') fitImage(l, Math.min(v, 1 - l.x));
-    else if (l.type === 'image' && k === 'h') { const [W, H] = outSize(); fitImage(l, Math.min(1 - l.x, v * H * l.aspect / W)); }
-    else l[k] = v;
-    keepInside(l); syncProps();
-  }));
-  box.querySelectorAll('input[name=lt]').forEach((el) => el.addEventListener('change', () => {
-    if (el.value === 'all') { l.from = l.to = null; }
-    else { l.from = +state.start.toFixed(2); l.to = +state.end.toFixed(2); }
-    buildProps();
-  }));
-  box.querySelectorAll('[data-t]').forEach((el) => el.addEventListener('change', () => setTime(l, el.dataset.t, +el.value)));
-  box.querySelectorAll('[data-set]').forEach((el) => el.addEventListener('click', () => setTime(l, el.dataset.set, video.currentTime)));
-  syncProps();
-}
-// Set "from" or "to" and keep from < to
-function setTime(l, which, v) {
-  const max = state.dur || 1e6;
-  v = clamp(+v || 0, 0, max);
-  if (which === 'from') { l.from = v; if (l.to <= v) l.to = Math.min(max, v + 1); }
-  else { l.to = v; if (l.from >= v) l.from = Math.max(0, v - 1); }
-  if (l.to <= l.from) l.to = l.from + 0.1;
-  syncProps();
-}
-// Update the number boxes after dragging / nudging (skip the one the user is typing in)
-function syncProps() {
-  const l = selLayer(), box = $('#layerProps'); if (!l) return;
-  box.querySelectorAll('[data-pos]').forEach((el) => { if (el !== document.activeElement) el.value = (l[el.dataset.pos] * 100).toFixed(1); });
-  box.querySelectorAll('[data-t]').forEach((el) => { if (el !== document.activeElement) el.value = (+l[el.dataset.t]).toFixed(2); });
-}
-function keepInside(l) {
-  l.w = clamp(l.w, 0.01, 1); l.h = clamp(l.h, 0.01, 1);
-  l.x = clamp(l.x, 0, 1 - l.w); l.y = clamp(l.y, 0, 1 - l.h);
-}
-
-/* ---- draggable boxes over the video and the preview ---- */
-function buildBoxes() {
-  for (const ov of [$('#srcOv'), $('#pvOv')]) ov.innerHTML = '';
-  for (const l of state.layers) {
-    if (!l.visible) continue;
-    const b = document.createElement('div');
-    b.className = 'lbox' + (l.id === state.sel ? ' sel' : '');
-    b.dataset.id = l.id;
-    b.innerHTML = '<span class="tag"></span><div class="rs" title="Resize"></div>';
-    b.querySelector('.tag').textContent = l.name;
-    (l.type === 'hide' ? $('#srcOv') : $('#pvOv')).appendChild(b);
-    b.addEventListener('pointerdown', (e) => startDrag(e, l, e.target.classList.contains('rs')));
-  }
-}
-function startDrag(e, l, resize) {
-  if (e.button !== 0) return;
-  e.preventDefault(); e.stopPropagation();
-  if (state.sel !== l.id) select(l.id);   // this rebuilds the boxes, so find the new one
-  const ov = l.type === 'hide' ? $('#srcOv') : $('#pvOv');
-  const box = [...ov.children].find((x) => +x.dataset.id === l.id);
-  if (!box) return;
-  const r = ov.getBoundingClientRect();
-  const s = { px: e.clientX, py: e.clientY, x: l.x, y: l.y, w: l.w, h: l.h };
-  box.setPointerCapture(e.pointerId);     // keep getting moves even outside the box
-  const move = (ev) => {
-    const dx = (ev.clientX - s.px) / r.width, dy = (ev.clientY - s.py) / r.height;
-    if (!resize) {
-      l.x = clamp(s.x + dx, 0, 1 - l.w); l.y = clamp(s.y + dy, 0, 1 - l.h);
-    } else if (l.type === 'image' && !ev.shiftKey) {
-      l.x = s.x; l.y = s.y;
-      fitImage(l, clamp(s.w + dx, 0.01, 1 - l.x));          // keep the picture's shape
-    } else {
-      l.w = clamp(s.w + dx, 0.01, 1 - l.x); l.h = clamp(s.h + dy, 0.01, 1 - l.y);
-    }
-    syncProps();
-  };
-  const up = () => {
-    box.removeEventListener('pointermove', move);
-    box.removeEventListener('pointerup', up);
-    box.removeEventListener('pointercancel', up);
-  };
-  box.addEventListener('pointermove', move);
-  box.addEventListener('pointerup', up);
-  box.addEventListener('pointercancel', up);
-}
-// Called every frame: put each overlay exactly over the picture, then place the boxes in %
-function syncOverlays() {
-  const vw = video.videoWidth, vh = video.videoHeight;
-  if (vw) {
-    // the <video> uses object-fit: contain, so find the real picture inside the element
-    const ew = video.clientWidth, eh = video.clientHeight, s = Math.min(ew / vw, eh / vh);
-    place($('#srcOv'), video.offsetLeft + (ew - vw * s) / 2, video.offsetTop + (eh - vh * s) / 2, vw * s, vh * s);
-  }
-  place($('#pvOv'), canvas.offsetLeft, canvas.offsetTop, canvas.clientWidth, canvas.clientHeight);
-  const t = video.currentTime;
-  for (const ov of [$('#srcOv'), $('#pvOv')]) for (const b of ov.children) {
-    const l = layerById(+b.dataset.id); if (!l) continue;
-    b.style.left = l.x * 100 + '%'; b.style.top = l.y * 100 + '%';
-    b.style.width = l.w * 100 + '%'; b.style.height = l.h * 100 + '%';
-    b.classList.toggle('off', !activeAt(l, t, true));   // dim it outside its time range
-  }
-}
-function place(el, x, y, w, h) {
-  const css = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
-  if (el._css !== css) { el.style.cssText = css; el._css = css; }
-}
-// Is a layer shown at source time t? (ignoreEye: only look at the time range)
-function activeAt(l, t, ignoreEye) {
-  return (ignoreEye || l.visible) && (l.from === null || t >= l.from) && (l.to === null || t <= l.to);
-}
-
-/* ---- keyboard: Delete / arrows / Esc (typing in inputs is already ignored) ---- */
-function layerKeys(e) {
-  const l = selLayer();
-  if (e.key === 'Escape' && state.sel !== null) { select(null); return; }
-  if (!l) return;
-  if (e.key === 'Delete') { e.preventDefault(); removeLayer(l.id); return; }
-  const step = e.shiftKey ? 0.05 : 0.01;
-  const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
-  if (!d) return;
-  e.preventDefault();   // don't scroll the page / seek the video
-  l.x = clamp(l.x + d[0], 0, 1 - l.w); l.y = clamp(l.y + d[1], 0, 1 - l.h);
-  syncProps();
-}
-
-/* ---- preview: hide areas on an offscreen copy of the source (max 960 px wide, for speed) ---- */
-const off = document.createElement('canvas'), octx = off.getContext('2d');
-const tmp = document.createElement('canvas'), tctx = tmp.getContext('2d');
-const tiny = document.createElement('canvas'), nctx = tiny.getContext('2d');
-const even = (n) => { n = Math.round(n); return n - (n % 2); };
-
-function sourceWithHides(t) {
-  const hides = state.layers.filter((l) => l.type === 'hide' && activeAt(l, t));
-  if (!hides.length) return video;
-  const vw = video.videoWidth, vh = video.videoHeight, k = Math.min(1, 960 / vw);
-  const ow = Math.round(vw * k), oh = Math.round(vh * k);
-  if (off.width !== ow || off.height !== oh) { off.width = tmp.width = ow; off.height = tmp.height = oh; }
-  octx.drawImage(video, 0, 0, ow, oh);
-  for (const l of hides) {
-    // the same box as the server (source pixels, even numbers), scaled to this canvas
-    const sw = Math.max(2, even(l.w * vw)), sh = Math.max(2, even(l.h * vh));
-    const x = even(l.x * vw) * k, y = even(l.y * vh) * k, w = sw * k, h = sh * k;
-    if (l.effect === 'solid') {
-      octx.globalAlpha = l.opacity; octx.fillStyle = l.fill; octx.fillRect(x, y, w, h); octx.globalAlpha = 1;
-    } else if (l.effect === 'pixelate') {
-      // shrink to ~1/16 of the source size, grow back without smoothing (= flags=neighbor)
-      tiny.width = Math.max(1, Math.floor(sw / 16)); tiny.height = Math.max(1, Math.floor(sh / 16));
-      nctx.imageSmoothingEnabled = false;
-      nctx.drawImage(off, x, y, w, h, 0, 0, tiny.width, tiny.height);
-      octx.imageSmoothingEnabled = false;
-      octx.drawImage(tiny, 0, 0, tiny.width, tiny.height, x, y, w, h);
-      octx.imageSmoothingEnabled = true;
-    } else {
-      // blur: the server's boxblur radius r (power 2) looks like a gaussian blur of ~0.8 r.
-      // "remove" (delogo) can't run in the browser, so it is shown as a strong blur.
-      const r = Math.min(Math.floor(Math.min(sw, sh) / 4), 40);
-      const sigma = l.effect === 'blur' ? 0.8 * r * k : Math.max(6, Math.min(w, h) / 3);
-      tctx.drawImage(off, 0, 0);
-      octx.save(); octx.beginPath(); octx.rect(x, y, w, h); octx.clip();
-      octx.filter = `blur(${sigma.toFixed(1)}px)`; octx.drawImage(tmp, 0, 0); octx.restore();
-    }
-  }
-  return off;
-}
-
-/* ---- preview: shapes + images, with the same pixel geometry as the server (Pillow) ---- */
-function drawTopLayers(t) {
-  const [W, H] = outSize(), s = canvas.width / W;   // export pixels -> preview pixels
-  for (const l of state.layers) {
-    if (l.type === 'hide' || !activeAt(l, t)) continue;
-    // server: x = round(fx * W), w = max(1, round(fw * W))
-    const px = Math.round(l.x * W) * s, py = Math.round(l.y * H) * s;
-    const pw = Math.max(1, Math.round(l.w * W)), ph = Math.max(1, Math.round(l.h * H));
-    if (l.type === 'image') {   // stretched to the box, like the server
-      if (!l.img.complete) continue;
-      ctx.globalAlpha = l.opacity; ctx.drawImage(l.img, px, py, pw * s, ph * s); ctx.globalAlpha = 1;
-      continue;
-    }
-    // border is drawn INSIDE the box and is fully opaque; corner radius = radius * half the shorter side
-    const bw = l.borderOn ? Math.min(l.border_width, Math.floor(Math.min(pw, ph) / 2)) : 0;
-    const r = l.radius * Math.min(pw, ph) / 2;
-    const path = (inset) => {
-      const x = px + inset * s, y = py + inset * s, w = (pw - 2 * inset) * s, h = (ph - 2 * inset) * s;
-      ctx.beginPath();
-      if (l.shape === 'ellipse') ctx.ellipse(x + w / 2, y + h / 2, Math.max(0, w / 2), Math.max(0, h / 2), 0, 0, Math.PI * 2);
-      else if (l.shape === 'rounded') roundRect(x, y, w, h, Math.max(0, r - inset) * s);
-      else ctx.rect(x, y, w, h);
-    };
-    ctx.globalAlpha = l.opacity; ctx.fillStyle = l.fill; path(0); ctx.fill(); ctx.globalAlpha = 1;
-    if (bw > 0) { ctx.lineWidth = bw * s; ctx.strokeStyle = l.border; path(bw / 2); ctx.stroke(); }
-  }
-}
-function roundRect(x, y, w, h, r) {
-  r = Math.min(r, w / 2, h / 2);
-  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
-}
-
-/* ---- export: layers JSON + image files (layers with the eye off are not sent) ---- */
-function appendLayers(fd) {
-  let n = 0;
-  const out = state.layers.filter((l) => l.visible).map((l) => {
-    keepInside(l);
-    const d = { type: l.type, x: r4(l.x), y: r4(l.y), w: Math.max(0.01, r4(l.w)), h: Math.max(0.01, r4(l.h)),
-                from: l.from === null ? null : +(+l.from).toFixed(3), to: l.to === null ? null : +(+l.to).toFixed(3) };
-    if (d.x + d.w > 1) d.x = r4(1 - d.w);   // rounding must not push the box outside
-    if (d.y + d.h > 1) d.y = r4(1 - d.h);
-    if (l.type === 'hide') {
-      d.effect = l.effect;
-      if (l.effect === 'solid') { d.fill = l.fill; d.opacity = r4(l.opacity); }
-    } else if (l.type === 'shape') {
-      Object.assign(d, { shape: l.shape, fill: l.fill, opacity: r4(l.opacity), radius: r4(l.radius),
-                         border: l.borderOn ? l.border : null, border_width: l.borderOn ? l.border_width : 0 });
-    } else {
-      d.image = `layer_image_${n++}`; d.opacity = r4(l.opacity);
-      fd.append(d.image, l.file);
-    }
-    return d;
-  });
-  if (out.length) fd.append('layers', JSON.stringify(out));
-}
-refreshLayers();
-
-/* ---------------- 5. export ---------------- */
-const setStatus = (msg, err) => { $('#status').textContent = msg; $('#status').classList.toggle('err', !!err); };
-const setBar = (pct) => { $('#bar').classList.remove('hidden'); $('#barFill').style.width = clamp(pct, 0, 100) + '%'; };
-function resetResult() { $('#result').classList.add('hidden'); $('#bar').classList.add('hidden'); setStatus(''); }
-function apiError(text) {
-  try { const d = JSON.parse(text).detail; return Array.isArray(d) ? d.map((x) => x.msg).join(', ') : d; }
-  catch { return text || 'Request failed'; }
-}
-function finish(err) {
-  state.busy = false; $('#exportBtn').disabled = false;
-  if (err) setStatus('❌ ' + err, true);
-}
-
-$('#exportBtn').addEventListener('click', () => {
-  if (!state.file || state.busy) return;
-  resetResult();
-  state.busy = true; $('#exportBtn').disabled = true;
-
-  const fd = new FormData();
-  fd.append('video', state.file);
-  fd.append('start', state.start.toFixed(3));
-  fd.append('end', state.end.toFixed(3));
-  fd.append('format', radio('format'));
-  fd.append('mode', radio('mode'));
-  fd.append('crop_pos', ($('#cropPos').value / 100).toFixed(3));
-  if (state.logoFile) {
-    fd.append('logo', state.logoFile);
-    fd.append('logo_pos', $('#logoPos').value);
-    fd.append('logo_size', ($('#logoSize').value / 100).toFixed(3));
-    fd.append('logo_opacity', ($('#logoOp').value / 100).toFixed(2));
-  }
-  if (state.frameFile) fd.append('frame', state.frameFile);
-  fd.append('mute', $('#mute').checked ? 'true' : 'false');
-  appendLayers(fd);
-
-  // XHR (not fetch) so we can show upload progress
-  const xhr = new XMLHttpRequest();
-  xhr.open('POST', '/api/clip');
-  xhr.upload.onprogress = (e) => { if (e.lengthComputable) { const p = e.loaded / e.total * 100; setBar(p); setStatus(`Uploading… ${p.toFixed(0)}%`); } };
-  xhr.onload = () => {
-    if (xhr.status !== 200) return finish(apiError(xhr.responseText));
-    poll(JSON.parse(xhr.responseText).id);
-  };
-  xhr.onerror = () => finish('Network error — is the server running?');
-  setStatus('Uploading…'); setBar(0);
-  xhr.send(fd);
-});
-
-async function poll(id) {
-  try {
-    const r = await fetch(`/api/jobs/${id}`), j = await r.json();
-    if (!r.ok) return finish(j.detail || 'Job not found');
-    if (j.status === 'error') return finish(j.error);
-    if (j.status === 'done') {
-      setBar(100); setStatus('✅ Done');
-      const url = `/api/jobs/${id}/download`;
-      $('#outVideo').src = url; $('#dl').href = url;
-      $('#result').classList.remove('hidden');
-      return finish();
-    }
-    setBar(j.progress);
-    setStatus(j.status === 'queued' ? 'Waiting in queue…' : `Processing… ${j.progress.toFixed(0)}%`);
-    setTimeout(() => poll(id), 700);
-  } catch (e) { finish('Lost connection to the server'); }
-}
-onSettings();
-</script>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>

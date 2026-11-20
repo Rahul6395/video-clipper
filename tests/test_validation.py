@@ -91,7 +91,7 @@ def client(monkeypatch, tmp_path):
     """Test client whose jobs are captured instead of being run."""
     submitted = []
 
-    def fake_submit(job_id, folder, src, opts):
+    def fake_submit(job_id, folder, src, opts, after=None):
         submitted.append(SimpleNamespace(folder=folder, src=src, opts=opts))
         return SimpleNamespace(id=job_id)
 
@@ -129,8 +129,9 @@ def test_api_accepts_layers_and_saves_images(client, assets):
     assert r.status_code == 200, r.text
     layers = client.submitted[0].opts.layers
     assert [l.type for l in layers] == ["hide", "shape", "image"]
-    assert Path(layers[2].image_path).name == "layer_image_0.png"
-    assert Path(layers[2].image_path).exists()
+    # layer images are now kept in the asset store (storage/assets/<id>/asset.png)
+    img = Path(layers[2].image_path)
+    assert img.exists() and img.name == "asset.png" and img.parent.parent == main.assets.root
 
 
 def test_api_two_images(client, assets):
@@ -175,6 +176,9 @@ def test_api_rejects_image_over_10_mb(client):
 
 
 def test_api_failed_request_leaves_no_files(client, tmp_path):
+    before = (set(main.sources.root.iterdir()), set(main.assets.root.iterdir()))
     post(client, [IMAGE], files={"layer_image_0": ("fake.png", b"text", "image/png")})
     storage = tmp_path / "storage"
     assert not storage.exists() or not any(storage.iterdir())
+    # the video saved as a source and any assets are removed again too
+    assert (set(main.sources.root.iterdir()), set(main.assets.root.iterdir())) == before

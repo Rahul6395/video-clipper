@@ -1,0 +1,156 @@
+// Live preview on a <canvas>, using the same maths as the ffmpeg command:
+//   source -> hide areas -> reframe -> shapes / images -> frame -> logo
+// Shared numbers (sizes, margins, blur radius…) come from /api/config (constants.json).
+
+import { api } from './api.js';
+import { CFG } from './project.js';
+
+/* ---------------- images by asset id (logo, frame, image layers) ---------------- */
+const images = new Map();
+export function assetImage(assetId) {
+  if (!assetId) return null;
+  let img = images.get(assetId);
+  if (!img) { img = new Image(); img.src = api.assetUrl(assetId); images.set(assetId, img); }
+  return img.complete && img.naturalWidth ? img : null;
+}
+/** Use an already-loaded local image for an asset (no second download). */
+export function primeAsset(assetId, img) { images.set(assetId, img); }
+
+/* ---------------- sizes ---------------- */
+const even = (n) => { n = Math.round(n); return n - (n % 2); };
+
+/** Output size in pixels (full quality), like core.full_output_size(). */
+export function outSize(format, srcW, srcH) {
+  const f = CFG.formats[format];
+  return f.size ? f.size : [even(srcW || 1280), even(srcH || 720)];
+}
+
+/** Is a layer shown at source time t? (ignoreEye: only look at the time range) */
+export function activeAt(l, t, ignoreEye) {
+  return (ignoreEye || l.visible) && (l.from == null || t >= l.from) && (l.to == null || t <= l.to);
+}
+
+/* ---------------- hide areas, on an offscreen copy of the source (max 960 px wide) ---------------- */
+const off = document.createElement('canvas'), octx = off.getContext('2d');
+const tmp = document.createElement('canvas'), tctx = tmp.getContext('2d');
+const tiny = document.createElement('canvas'), nctx = tiny.getContext('2d');
+
+function sourceWithHides(src, vw, vh, layers, t) {
+  const hides = layers.filter((l) => l.type === 'hide' && activeAt(l, t));
+  if (!hides.length) return src;
+  const M = CFG.maths, k = Math.min(1, M.preview_hide_max_width / vw);
+  const ow = Math.round(vw * k), oh = Math.round(vh * k);
+  if (off.width !== ow || off.height !== oh) { off.width = tmp.width = ow; off.height = tmp.height = oh; }
+  octx.drawImage(src, 0, 0, ow, oh);
+  for (const l of hides) {
+    // the same box as the server (source pixels, even numbers), scaled to this canvas
+    const sw = Math.max(2, even(l.w * vw)), sh = Math.max(2, even(l.h * vh));
+    const x = even(l.x * vw) * k, y = even(l.y * vh) * k, w = sw * k, h = sh * k;
+    if (l.effect === 'solid') {
+      octx.globalAlpha = l.opacity; octx.fillStyle = l.fill; octx.fillRect(x, y, w, h); octx.globalAlpha = 1;
+    } else if (l.effect === 'pixelate') {
+      // shrink to ~1/16 of the source size, grow back without smoothing (= flags=neighbor)
+      tiny.width = Math.max(1, Math.floor(sw / M.pixelate_block_div));
+      tiny.height = Math.max(1, Math.floor(sh / M.pixelate_block_div));
+      nctx.imageSmoothingEnabled = false;
+      nctx.drawImage(off, x, y, w, h, 0, 0, tiny.width, tiny.height);
+      octx.imageSmoothingEnabled = false;
+      octx.drawImage(tiny, 0, 0, tiny.width, tiny.height, x, y, w, h);
+      octx.imageSmoothingEnabled = true;
+    } else {
+      // blur: the server's boxblur radius r (power 2) looks like a gaussian blur of ~0.8 r.
+      // "remove" (delogo) can't run in the browser, so it is shown as a strong blur.
+      const r = Math.min(Math.floor(Math.min(sw, sh) / 4), M.hide_blur_max_radius);
+      const sigma = l.effect === 'blur' ? 0.8 * r * k : Math.max(6, Math.min(w, h) / 3);
+      tctx.drawImage(off, 0, 0);
+      octx.save(); octx.beginPath(); octx.rect(x, y, w, h); octx.clip();
+      octx.filter = `blur(${sigma.toFixed(1)}px)`; octx.drawImage(tmp, 0, 0); octx.restore();
+    }
+  }
+  return off;
+}
+
+/* ---------------- shapes + images, the same pixel geometry as the server (Pillow) ---------------- */
+function drawTopLayers(ctx, cw, W, H, layers, t) {
+  const s = cw / W;   // export pixels -> preview pixels
+  for (const l of layers) {
+    if (l.type === 'hide' || !activeAt(l, t)) continue;
+    // server: x = round(fx * W), w = max(1, round(fw * W))
+    const px = Math.round(l.x * W) * s, py = Math.round(l.y * H) * s;
+    const pw = Math.max(1, Math.round(l.w * W)), ph = Math.max(1, Math.round(l.h * H));
+    if (l.type === 'image') {   // stretched to the box, like the server
+      const img = assetImage(l.asset_id);
+      if (!img) continue;
+      ctx.globalAlpha = l.opacity; ctx.drawImage(img, px, py, pw * s, ph * s); ctx.globalAlpha = 1;
+      continue;
+    }
+    // border is INSIDE the box and fully opaque; corner radius = radius * half the shorter side
+    const bw = l.borderOn ? Math.min(l.border_width, Math.floor(Math.min(pw, ph) / 2)) : 0;
+    const r = l.radius * Math.min(pw, ph) / 2;
+    const path = (inset) => {
+      const x = px + inset * s, y = py + inset * s, w = (pw - 2 * inset) * s, h = (ph - 2 * inset) * s;
+      ctx.beginPath();
+      if (l.shape === 'ellipse') ctx.ellipse(x + w / 2, y + h / 2, Math.max(0, w / 2), Math.max(0, h / 2), 0, 0, Math.PI * 2);
+      else if (l.shape === 'rounded') roundRect(ctx, x, y, w, h, Math.max(0, r - inset) * s);
+      else ctx.rect(x, y, w, h);
+    };
+    ctx.globalAlpha = l.opacity; ctx.fillStyle = l.fill; path(0); ctx.fill(); ctx.globalAlpha = 1;
+    if (bw > 0) { ctx.lineWidth = bw * s; ctx.strokeStyle = l.border; path(bw / 2); ctx.stroke(); }
+  }
+}
+function roundRect(ctx, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+/* ---------------- the whole picture ---------------- */
+export class Preview {
+  constructor(canvas) { this.cv = canvas; this.ctx = canvas.getContext('2d'); }
+
+  /** Make the canvas the output shape (max 720 px on the long side, for speed). */
+  resize(W, H) {
+    const k = 720 / Math.max(W, H), cw = Math.round(W * k), ch = Math.round(H * k);
+    if (this.cv.width !== cw || this.cv.height !== ch) { this.cv.width = cw; this.cv.height = ch; }
+  }
+
+  draw(p, src, vw, vh, t) {
+    const [W, H] = outSize(p.output.format, vw, vh);
+    this.resize(W, H);
+    const ctx = this.ctx, cw = this.cv.width, ch = this.cv.height;
+    ctx.globalAlpha = 1; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cw, ch);
+    if (!src || !vw) return;
+
+    const img = sourceWithHides(src, vw, vh, p.layers, t);          // 1. hide areas on the source
+    const fit = (mode, pos) => {                                     // 2. reframe
+      const s = mode === 'cover' ? Math.max(cw / vw, ch / vh) : Math.min(cw / vw, ch / vh);
+      const dw = vw * s, dh = vh * s;
+      ctx.drawImage(img, (cw - dw) * pos, (ch - dh) * pos, dw, dh);
+    };
+    const { mode, crop_pos } = p.reframe;
+    if (p.output.format === 'original') ctx.drawImage(img, 0, 0, cw, ch);
+    else if (mode === 'cover') fit('cover', crop_pos);
+    else if (mode === 'fit') fit('fit', 0.5);
+    else {
+      ctx.save(); ctx.filter = `blur(${Math.round(cw * 0.05)}px) brightness(0.88)`;
+      ctx.translate(-cw * 0.05, -ch * 0.05); ctx.scale(1.1, 1.1);   // hide the soft blur edges
+      fit('cover', 0.5); ctx.restore();
+      fit('fit', 0.5);
+    }
+    drawTopLayers(ctx, cw, W, H, p.layers, t);                       // 3. shapes + images
+
+    const frame = p.frame && assetImage(p.frame.asset_id);            // 4. frame
+    if (frame) ctx.drawImage(frame, 0, 0, cw, ch);
+    const logo = p.logo && assetImage(p.logo.asset_id);               // 5. logo, always on top
+    if (logo) {
+      const L = p.logo, lw = cw * Math.max(CFG.maths.logo_size_min, L.size), lh = lw * logo.height / logo.width;
+      const mg = cw * CFG.maths.logo_margin;
+      const pos = {
+        'top-left': [mg, mg], 'top-right': [cw - lw - mg, mg],
+        'bottom-left': [mg, ch - lh - mg], 'bottom-right': [cw - lw - mg, ch - lh - mg],
+        center: [(cw - lw) / 2, (ch - lh) / 2],
+      }[L.pos];
+      ctx.globalAlpha = L.opacity; ctx.drawImage(logo, pos[0], pos[1], lw, lh); ctx.globalAlpha = 1;
+    }
+  }
+}

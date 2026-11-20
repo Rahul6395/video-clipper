@@ -1,0 +1,66 @@
+{
+  "_comment": "Shared numbers. The Python renderer AND the browser preview read this file (GET /api/config). Change them here only.",
+  "formats": {
+    "portrait": {"label": "9:16 Portrait", "size": [1080, 1920]},
+    "square": {"label": "1:1 Square", "size": [1080, 1080]},
+    "landscape": {"label": "16:9 Wide", "size": [1920, 1080]},
+    "original": {"label": "Original", "size": null}
+  },
+  "modes": {
+    "cover": "Cover (crop)",
+    "blur": "Blur background",
+    "fit": "Black bars"
+  },
+  "logo_positions": {
+    "top-left": "Top left",
+    "top-right": "Top right",
+    "bottom-left": "Bottom left",
+    "bottom-right": "Bottom right",
+    "center": "Center"
+  },
+  "quality": {
+    "draft": {"label": "Draft", "hint": "Fast, small file, max 720p", "crf": 30, "preset": "ultrafast", "max_short_side": 720},
+    "medium": {"label": "Medium", "hint": "Good for social media", "crf": 23, "preset": "veryfast", "max_short_side": null},
+    "high": {"label": "High", "hint": "Best quality, slower", "crf": 19, "preset": "medium", "max_short_side": null}
+  },
+  "defaults": {
+    "format": "portrait",
+    "mode": "cover",
+    "crop_pos": 0.5,
+    "quality": "medium",
+    "logo": {"pos": "top-right", "size": 0.18, "opacity": 1.0}
+  },
+  "maths": {
+    "logo_margin": 0.04,
+    "logo_size_min": 0.02,
+    "blur_bg_downscale": 8,
+    "blur_bg_boxblur": "8:2",
+    "blur_bg_brightness": -0.06,
+    "pixelate_block_div": 16,
+    "hide_blur_max_radius": 40,
+    "preview_hide_max_width": 960
+  },
+  "layers": {
+    "max_layers": 15,
+    "types": ["hide", "shape", "image"],
+    "hide_effects": {
+      "blur": "Blur",
+      "pixelate": "Pixelate",
+      "solid": "Solid colour",
+      "remove": "Remove (fill from around)"
+    },
+    "shapes": {
+      "rect": "Rectangle",
+      "rounded": "Rounded rectangle",
+      "ellipse": "Circle / ellipse"
+    },
+    "max_border_px": 50,
+    "min_size": 0.01
+  },
+  "limits": {
+    "max_image_mb": 10,
+    "image_ext": [".png", ".jpg", ".jpeg", ".webp"],
+    "video_ext": [".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".3gp", ".ts", ".flv"],
+    "min_clip_seconds": 0.1
+  }
+}

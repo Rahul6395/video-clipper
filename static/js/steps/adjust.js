@@ -1,0 +1,141 @@
+// Step 3 – Adjust: source player (left) · output preview with its own play/pause (centre) ·
+// tabs Framing / Layers / Text / Captions (right).
+
+import { api } from '../api.js';
+import { CFG, framingDefaults } from '../project.js';
+import { Preview, outSize, primeAsset } from '../preview.js';
+import { $, $$, buildSeg, fmtTime, setSeg, setVal, toast } from '../ui.js';
+import * as layersTab from './layers.js';
+import { setEnd, setStart } from './moments.js';
+
+let preview = null;
+
+export function init(app) {
+  preview = new Preview($('#pv'));
+  layersTab.init(app);
+
+  // tabs
+  for (const t of $$('.tab')) t.addEventListener('click', () => { app.session.tab = t.dataset.tab; app.render(); });
+  app.session.tab = 'framing';
+
+  // ---- Framing tab
+  const set = (fn, key) => app.store.set(fn, { key });
+  buildSeg($('#fmtSeg'), 'format', Object.fromEntries(Object.entries(CFG.formats).map(([k, v]) => [k, v.label])), (v) => set((p) => {
+    p.output.format = v;
+    const i = app.videoInfo(), [W, H] = outSize(v, i.width, i.height);
+    layersTab.refitImages(p, W, H);   // images keep their shape on the new canvas
+  }));
+  buildSeg($('#modeSeg'), 'mode', CFG.modes, (v) => set((p) => { p.reframe.mode = v; }));
+  $('#cropPos').addEventListener('input', (e) => set((p) => { p.reframe.crop_pos = e.target.value / 100; }, 'crop'));
+  $('#logoPos').innerHTML = Object.entries(CFG.logo_positions).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  $('#logoPos').addEventListener('change', (e) => set((p) => { p.logo.pos = e.target.value; }));
+  $('#logoOp').addEventListener('input', (e) => set((p) => { p.logo.opacity = e.target.value / 100; }, 'logoOp'));
+  $('#logoSize').addEventListener('input', (e) => set((p) => { p.logo.size = e.target.value / 100; }, 'logoSize'));
+  $('#mute').addEventListener('change', (e) => set((p) => { p.mute = e.target.checked; }));
+  $('#resetFraming').onclick = () => {
+    const i = app.videoInfo();
+    set((p) => { framingDefaults(p); const [W, H] = outSize(p.output.format, i.width, i.height); layersTab.refitImages(p, W, H); });
+    toast('Framing reset. Press Ctrl+Z to undo.', 'info');
+  };
+  assetPicker(app, $('#logoRow'), 'logo', 'No logo', (p, a) => {
+    p.logo = { asset_id: a.asset_id, name: a.filename, ...(p.logo ? { pos: p.logo.pos, size: p.logo.size, opacity: p.logo.opacity } : CFG.defaults.logo) };
+  });
+  assetPicker(app, $('#frameRow'), 'frame', 'No frame', (p, a) => { p.frame = { asset_id: a.asset_id, name: a.filename }; });
+
+  // ---- preview player: plays only the clip
+  $('#pvPlay').onclick = () => togglePreview(app);
+  $('#pvScrub').addEventListener('input', (e) => { app.media.pause(); app.media.seek(app.project.start + +e.target.value); });
+}
+
+/** A "Choose / ✕" row for the logo or the frame. The file is uploaded once and used by id. */
+function assetPicker(app, row, key, emptyText, apply) {
+  row.innerHTML = `<div class="thumb"></div><span class="name"></span>
+    <label class="btn sm">Choose<input type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
+    <button class="btn sm" title="Remove" aria-label="Remove">✕</button>`;
+  row.dataset.empty = emptyText;
+  const input = row.querySelector('input');
+  input.addEventListener('change', async () => {
+    const f = input.files[0]; input.value = '';
+    if (!f) return;
+    if (f.size > CFG.limits.max_image_mb * 1024 * 1024) return toast(`Image is larger than ${CFG.limits.max_image_mb} MB`, 'err');
+    try {
+      const a = await api.uploadAsset(f);
+      const img = new Image(); img.src = URL.createObjectURL(f); primeAsset(a.asset_id, img);
+      app.store.set((p) => apply(p, a));
+    } catch (e) { toast(e.message, 'err', 6000); }
+  });
+  row.querySelector('button').onclick = () => app.store.set((p) => { p[key] = null; });
+}
+function renderAsset(row, item) {
+  row.querySelector('.thumb').style.backgroundImage = item ? `url(${api.assetUrl(item.asset_id)})` : '';
+  row.querySelector('.name').textContent = item ? item.name : row.dataset.empty;
+  row.querySelector('button').classList.toggle('hidden', !item);
+}
+
+function togglePreview(app) {
+  const p = app.project, m = app.media;
+  if (!m.paused) { m.pause(); return; }
+  if (m.time < p.start || m.time >= p.end - 0.05) m.seek(p.start);
+  app.session.stopAtEnd = true;
+  m.play();
+}
+
+export function render(app) {
+  if ($('#stage').parentElement !== $('#stageSlot3')) $('#stageSlot3').appendChild($('#stage'));
+  const p = app.project; if (!p) return;
+  const tab = app.session.tab;
+  for (const t of $$('.tab')) t.setAttribute('aria-selected', String(t.dataset.tab === tab));
+  for (const panel of $$('.tab-panel')) panel.classList.toggle('hidden', panel.dataset.panel !== tab);
+
+  // framing
+  setSeg($('#fmtSeg'), p.output.format);
+  setSeg($('#modeSeg'), p.reframe.mode);
+  $('#modeField').querySelector('.seg').classList.toggle('disabled', p.output.format === 'original');
+  $('#cropField').classList.toggle('hidden', p.output.format === 'original' || p.reframe.mode !== 'cover');
+  setVal($('#cropPos'), Math.round(p.reframe.crop_pos * 100));
+  $('#cropVal').textContent = `${Math.round(p.reframe.crop_pos * 100)}%`;
+  renderAsset($('#logoRow'), p.logo);
+  renderAsset($('#frameRow'), p.frame);
+  $('#logoOpts').classList.toggle('hidden', !p.logo);
+  if (p.logo) {
+    setVal($('#logoPos'), p.logo.pos);
+    setVal($('#logoOp'), Math.round(p.logo.opacity * 100)); $('#logoOpVal').textContent = `${Math.round(p.logo.opacity * 100)}%`;
+    setVal($('#logoSize'), Math.round(p.logo.size * 100)); $('#logoSizeVal').textContent = `${Math.round(p.logo.size * 100)}% of width`;
+  }
+  $('#mute').checked = p.mute;
+  const i = app.videoInfo(), [W, H] = outSize(p.output.format, i.width, i.height);
+  $('#pvSize').textContent = `${W}×${H}`;
+  layersTab.render();
+}
+
+export function frame(app) {
+  const p = app.project, m = app.media;
+  if (!p) return;
+  const i = app.videoInfo();
+  preview.draw(p, m.drawable, i.width, i.height, m.time);
+  // clip-relative player bar: 0:00 / 0:21
+  const len = p.end - p.start, rel = Math.min(len, Math.max(0, m.time - p.start));
+  const scrub = $('#pvScrub');
+  scrub.max = len.toFixed(2);
+  if (document.activeElement !== scrub) scrub.value = rel.toFixed(2);
+  $('#pvTime').textContent = `${fmtTime(rel, false)} / ${fmtTime(len, false)}`;
+  $('#pvPlay').textContent = m.paused ? '▶' : '❚❚';
+  // boxes: source picture rect (object-fit: contain) and the preview canvas rect
+  const cv = $('#pv');
+  layersTab.frame(m.pictureRect(), { x: cv.offsetLeft, y: cv.offsetTop, w: cv.clientWidth, h: cv.clientHeight });
+}
+
+export function onKey(e, app) {
+  if (app.session.tab === 'layers' || app.session.selected !== null) {
+    if (layersTab.onKey(e)) return;
+  }
+  if (e.key === ' ') {
+    if (/BUTTON|VIDEO|A/.test(document.activeElement.tagName)) return;
+    e.preventDefault(); togglePreview(app);
+  } else if (e.key === 'i' || e.key === 'I') setStart(app, app.media.time);
+  else if (e.key === 'o' || e.key === 'O') setEnd(app, app.media.time);
+}
+
+export function footer() {
+  return 'Changes are saved automatically · Ctrl+Z to undo';
+}

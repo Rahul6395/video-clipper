@@ -8,15 +8,26 @@ Shared test assets, made once per test run with ffmpeg / Pillow:
 
 from __future__ import annotations
 
+import atexit
 import json
+import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+
+# Tests use their own storage folder (sources, assets, jobs), never the real one.
+# Must be set before app.config is imported.
+TEST_STORAGE = Path(tempfile.mkdtemp(prefix="clipper_test_storage_"))
+os.environ["CLIPPER_STORAGE"] = str(TEST_STORAGE)
+atexit.register(shutil.rmtree, TEST_STORAGE, True)   # delete it when the tests finish
+os.environ.setdefault("CLIPPER_CHUNK_MB", "1")   # small chunks -> many chunks even with small test files
 
 # fake watermark in the 1920x1080 test video (pixels)
 WATERMARK = (1600, 60, 240, 100)

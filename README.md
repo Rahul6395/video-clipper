@@ -1,20 +1,40 @@
 # Video Clipper
 
-Upload a video → pick **start / end** → choose **portrait 9:16, square 1:1 or 16:9** →
-add **layers** (hide areas, shapes, images), a **logo** and a **frame** → export an MP4.
-One FFmpeg pass does everything.
+Upload a video **once** → pick the **moments** (start / end) → **adjust** it (portrait 9:16, square 1:1
+or 16:9, layers, logo, frame) → **export** an MP4. Export as many versions as you like without
+uploading again. One FFmpeg pass does everything.
+
+The full plan (7 phases) is in [docs/FEATURES.md](docs/FEATURES.md). **Done:** Phase 1 (foundation)
+and Phase 2 (layers).
 
 ```
 video-clipper/
 ├── app/
-│   ├── clipper.py   ← FFmpeg engine (trim, hide areas, reframe, layers, logo, frame). Also a CLI.
-│   ├── jobs.py      ← background jobs + progress %
-│   └── main.py      ← FastAPI routes
+│   ├── main.py          ← FastAPI routes
+│   ├── config.py        ← settings (env vars) + loads render/constants.json
+│   ├── sources.py       ← chunked, resumable video upload; frames; 24 h clean-up
+│   ├── assets.py        ← logos / frames / images, uploaded once, used by id
+│   ├── jobs.py          ← background jobs + progress %
+│   ├── clipper.py       ← CLI + the old import path (uses app/render)
+│   └── render/
+│       ├── constants.json  ← ONE source of shared numbers (server + browser preview)
+│       ├── spec.py      ← RenderSpec (Pydantic): what the browser sends
+│       ├── graph.py     ← helper to build -filter_complex with named labels
+│       ├── layers.py    ← hide areas, shapes, images
+│       ├── reframe.py   ← portrait / square / landscape / original
+│       ├── overlays.py  ← frame + logo
+│       ├── builder.py   ← puts the steps together, runs ffmpeg
+│       └── core.py      ← shared types, probe(), run_ffmpeg()
 ├── static/
-│   └── index.html   ← UI: trim slider, live preview, settings, layers, export
-├── tests/           ← pytest: command building, validation, real ffmpeg renders
-├── requirements.txt
-├── requirements-dev.txt  ← pytest + httpx (only for running the tests)
+│   ├── index.html       ← the 4-step wizard
+│   ├── css/app.css
+│   └── js/              ← ES modules, no framework
+│       ├── main.js  api.js  store.js (undo)  project.js  upload.js  media.js
+│       ├── timeline.js  preview.js  boxes.js  ui.js
+│       └── steps/  source.js  moments.js  adjust.js  layers.js  export.js
+├── tests/               ← pytest (test videos are made with ffmpeg)
+├── docs/FEATURES.md
+├── requirements.txt / requirements-dev.txt
 └── Dockerfile
 ```
 
@@ -40,26 +60,27 @@ On Mac/Linux: install ffmpeg (`brew install ffmpeg` / `sudo apt install ffmpeg`)
 
 ```bash
 docker build -t video-clipper .
-docker run -p 8000:8000 video-clipper
+docker run -p 8000:8000 -v clipper-storage:/app/storage video-clipper
 ```
 
-## Features
+## How to use it – the 4 steps
 
-| Feature | How |
+| Step | What you do |
 |---|---|
-| Trim | Drag the two handles, type seconds, or press **I** / **O** at the playhead. "Play clip" plays only the selected part |
-| Landscape → portrait | **Cover** = zoom + crop (crop-position slider picks left/centre/right) · **Blur background** = whole video on a blurred copy · **Black bars** |
-| Logo | PNG/JPG/WEBP · 5 positions · size % · opacity |
-| Frame | PNG with transparent middle, stretched over the whole video. Logo is drawn above the frame |
-| Layers | Up to 15 hide areas, shapes and images. Drag, resize, reorder, show/hide, optional time range — see below |
-| Live preview | Canvas uses the same maths as FFmpeg, so the preview matches the export |
-| Progress | Upload % → processing % (from FFmpeg `-progress`) |
-| Phone videos | Rotation flag is detected, so vertical phone videos are handled correctly |
+| **1 Source** | Drop a video (up to 10 GB). It is uploaded in 8 MB pieces with progress, speed and time left. You can go on while it uploads – the browser plays your local file. If the upload breaks, pick the same file again: it continues where it stopped. Recent projects are listed so you can open them again (the server keeps the video 24 h). |
+| **2 Moments** | Drag the start / end handles on the timeline, type seconds, or press **I** / **O** at the playhead. Mouse wheel zooms (down to 0.1 s even in a 2-hour video), Shift+wheel or dragging scrolls, the bar below shows the whole video. Thumbnails come from the server. |
+| **3 Adjust** | Left: the source player (hide areas are drawn here). Centre: the output preview with its own play button and a clip timer (0:03 / 0:15). Right: tabs **Framing** (size, fill mode, crop position, logo, frame, audio) and **Layers**. Text and Captions come in later phases. |
+| **4 Export** | Choose quality (Draft = fast, max 720p · Medium · High), export, watch the result and download. "Make another version" goes back to Adjust – no new upload. |
+
+- **Undo / Redo:** Ctrl+Z / Ctrl+Shift+Z (or the ↶ ↷ buttons), 50 steps. A whole drag or slider move is one step. Each tab has a reset button.
+- **Autosave:** every change is saved in the browser (localStorage) for that video.
+- **Formats the browser can't play** (e.g. MPEG-2, some HEVC/ProRes): you see frames from the server instead of the video. Export works normally.
+- **Keys:** Space play/pause · I / O set start/end · ← → move the playhead (step 2) · Delete / arrows / Esc for the selected layer (step 3).
 
 ## Layers
 
-Click **+ Hide area**, **+ Shape** or **+ Image** in the Layers card. Each layer is a box you can drag
-(corner handle = resize). Click a layer in the list to edit it.
+Click **+ Hide area**, **+ Shape** or **+ Image** in the Layers tab. Each layer is a box you can drag
+(corner handle = resize). Click a layer (or its box) to edit it.
 
 | Type | Drawn on | What it does |
 |---|---|---|
@@ -67,39 +88,112 @@ Click **+ Hide area**, **+ Shape** or **+ Image** in the Layers card. Each layer
 | **Shape** | the output preview | Rectangle, rounded rectangle, circle/ellipse. Fill colour + opacity, optional border (width in pixels at export size, drawn inside the box). Rendered with Pillow as a transparent PNG. |
 | **Image** | the output preview | Any PNG/JPG/WEBP (logo, sticker, badge), up to 10 MB each. Keeps its shape when resizing (hold **Shift** to stretch). Opacity. |
 
-- **Time range:** "Whole clip" or "From – To" in seconds of the *source* video (use "Set from here / Set to here").
+- **Time range:** "Whole clip" or "From – To" in seconds of the *source* video ("Set from here / Set to here").
 - **Order:** source → hide areas → reframe → shapes/images (bottom to top, as in the list) → frame → logo (always on top).
-- **Keys:** `Delete` removes the selected layer, arrows nudge 1 % (`Shift` = 5 %), `Esc` deselects.
-- Layers with the 👁 turned off are not exported.
+- Layers with the 👁 turned off are not exported. Max 15 layers.
 - Pixelate hides detail (text, faces); a big area of one flat colour stays that colour. Use blur, solid or remove for flat logos.
 
 Positions are fractions 0–1: `x, y` = top-left corner, `w, h` = size. Hide areas use fractions of the
 source frame; shapes and images use fractions of the output canvas (so they scale between 9:16, 1:1 and 16:9).
 
-## How it works — the FFmpeg command
+## API
 
-The core idea (cover mode + logo top-right):
+### Upload once, export many times
 
 ```bash
-ffmpeg -ss 5 -t 15 -i input.mp4 -i logo.png -filter_complex \
- "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920[base]; \
-  [1:v]scale=194:-1[lg];[base][lg]overlay=W-w-42:42[vout]" \
- -map "[vout]" -map "0:a?" -c:v libx264 -crf 23 -c:a aac out.mp4
+# 1. start an upload -> {"id": "…", "chunk_size": 8388608, "total_chunks": 3, …}
+curl -X POST localhost:8000/api/sources -H "Content-Type: application/json" \
+     -d '{"filename": "stream.mp4", "size": 20000000}'
+
+# 2. send each 8 MB piece (any order; sending one again is fine)
+curl -X PUT "localhost:8000/api/sources/<id>/chunk?index=0" --data-binary @part0
+
+# 3. finish -> {"width":1920,"height":1080,"duration":7200.5,"fps":30,"has_audio":true}
+curl -X POST localhost:8000/api/sources/<id>/complete
+
+# 4. export (as often as you like) -> {"id": "<job>"}
+curl -X POST localhost:8000/api/render -H "Content-Type: application/json" -d '{
+  "source_id": "<id>", "start": 53.3, "end": 95.0,
+  "output": {"format": "portrait", "quality": "medium"},
+  "reframe": {"mode": "cover", "crop_pos": 0.5},
+  "logo": {"asset_id": "<asset>", "pos": "top-right", "size": 0.18, "opacity": 1},
+  "mute": false,
+  "layers": [
+    {"type":"hide","effect":"blur","x":0.68,"y":0.04,"w":0.30,"h":0.28,"from":null,"to":null},
+    {"type":"shape","shape":"rounded","x":0.05,"y":0.80,"w":0.90,"h":0.12,"fill":"#000000","opacity":0.6,"radius":0.3,"border":"#ffffff","border_width":0},
+    {"type":"image","asset_id":"<asset>","x":0.70,"y":0.05,"w":0.25,"h":0.10,"opacity":1}]}'
+
+# 5. progress, then download
+curl localhost:8000/api/jobs/<job>
+curl -o clip.mp4 localhost:8000/api/jobs/<job>/download
 ```
 
-- `-ss 5 -t 15` → start at 5s, keep 15s
-- `scale=…increase,crop=1080:1920` → fill the portrait canvas, cut the sides
-- `overlay=W-w-42:42` → logo 42px from the top-right corner
+| Method | URL | |
+|---|---|---|
+| GET | `/api/config` | shared constants (formats, sizes, quality presets, limits) – the preview uses them |
+| POST | `/api/sources` | `{filename, size}` → `{id, chunk_size, total_chunks, received, status}` |
+| PUT | `/api/sources/{id}/chunk?index=n` | raw bytes of one chunk |
+| GET | `/api/sources/{id}` | upload status: which chunks arrived (to resume) |
+| POST | `/api/sources/{id}/complete` | → `{width, height, duration, fps, has_audio}` |
+| GET | `/api/sources/{id}/frame?t=12.5&w=1280` | JPG of that frame (cached) |
+| GET | `/api/sources/{id}/file` | the video itself (Range requests, for the player after a reload) |
+| POST | `/api/assets` | multipart `file` (PNG/JPG/WEBP ≤ 10 MB) → `{asset_id, width, height}` |
+| GET | `/api/assets/{id}` | the image |
+| POST | `/api/render` | RenderSpec JSON (above) → `{id}` |
+| GET | `/api/jobs/{id}` | `{status, progress, error}` |
+| GET | `/api/jobs/{id}/download` | finished MP4 |
 
-See the exact command the app builds for any settings:
+**RenderSpec rules** (`app/render/spec.py`): everything is checked; anything wrong → **400** with a
+clear message (e.g. `layers.0.fill: String should match pattern '^#[0-9a-fA-F]{6}$'`). Unknown keys are
+errors. Files are only referenced by `source_id` / `asset_id`, never by path.
+
+| Field | Values |
+|---|---|
+| `output.format` | `portrait` · `square` · `landscape` · `original` |
+| `output.quality` | `draft` (crf 30, ultrafast, max 720p) · `medium` (crf 23, veryfast) · `high` (crf 19, medium) |
+| `reframe.mode` / `crop_pos` | `cover` · `blur` · `fit` / 0–1 |
+| layer `x`, `y`, `w`, `h` | 0–1 (w, h ≥ 0.01; x + w ≤ 1, y + h ≤ 1) |
+| layer `from`, `to` | source seconds, or `null` = whole clip. Layers completely outside the clip are skipped |
+| hide `effect` | `blur` · `pixelate` · `solid` (+ `fill`, `opacity`) · `remove` |
+| shape `shape` | `rect` · `rounded` · `ellipse`, + `fill`, `opacity`, `radius` (fraction of half the shorter side), `border` (`#rrggbb` or null), `border_width` 0–50 px |
+| image | `asset_id`, `opacity` |
+
+### Old one-shot API (still works)
+
+`POST /api/clip` – multipart: `video`, `start`, `end`, `format`, `mode`, `crop_pos`, `logo`, `logo_pos`,
+`logo_size`, `logo_opacity`, `frame`, `mute`, optional `layers` (JSON, images as `layer_image_0`, … with
+`"image": "layer_image_0"`). It now saves the upload as a source + assets and builds a RenderSpec, so it
+uses the same renderer. Limit: 500 MB per request (use the chunked upload for bigger files).
+
+```bash
+curl -F video=@input.mp4 -F start=5 -F end=20 -F format=portrait -F mode=blur \
+  -F layer_image_0=@sticker.png \
+  -F 'layers=[{"type":"hide","effect":"blur","x":0.68,"y":0.04,"w":0.30,"h":0.28},
+              {"type":"image","image":"layer_image_0","x":0.70,"y":0.05,"w":0.25,"h":0.10,"opacity":1}]' \
+  http://localhost:8000/api/clip
+```
+
+## Settings (environment variables)
+
+| Variable | Default | |
+|---|---|---|
+| `CLIPPER_MAX_SOURCE_GB` | 10 | biggest upload |
+| `CLIPPER_SOURCE_TTL_HOURS` | 24 | uploaded videos not used for this long are deleted |
+| `CLIPPER_ASSET_TTL_DAYS` | 7 | logos / images |
+| `CLIPPER_JOB_TTL_HOURS` | 1 | finished clips |
+| `CLIPPER_CHUNK_MB` | 8 | upload piece size |
+| `CLIPPER_PARALLEL_JOBS` | 2 | exports at the same time |
+| `CLIPPER_STORAGE` | `./storage` | where everything is kept |
+
+## Command line
 
 ```bash
 python -m app.clipper input.mp4 out.mp4 --start 5 --end 20 --format portrait --mode blur \
-       --logo samples/logo.png --logo-pos bottom-right --frame samples/frame.png --print-cmd
+       --logo samples/logo.png --logo-pos bottom-right --frame samples/frame.png --quality draft --print-cmd
 ```
 
-With layers, from a JSON file (same format as the API; for images, `"image"` is a file path,
-relative to the JSON file):
+Remove `--print-cmd` to render. With layers from a JSON file (same format as above; for images,
+`"image"` is a file path relative to the JSON file):
 
 ```json
 [
@@ -115,61 +209,33 @@ relative to the JSON file):
 python -m app.clipper input.mp4 out.mp4 --start 5 --end 20 --format portrait --layers layers.json
 ```
 
-`samples/` has a test logo and a 1080×1920 frame so you can try the logo and frame options straight away.
+`samples/` has a test logo and a 1080×1920 frame.
 
-Remove `--print-cmd` to actually render it from the terminal.
+## How it works — the FFmpeg command
 
-## API
-
-| Method | URL | |
-|---|---|---|
-| POST | `/api/clip` | multipart: `video`, `start`, `end`, `format` (portrait/square/landscape/original), `mode` (cover/blur/fit), `crop_pos` 0-1, `logo`, `logo_pos`, `logo_size` 0-1, `logo_opacity` 0-1, `frame`, `mute` → `{id}` |
-| | | optional: `layers` (JSON array, below) + image files `layer_image_0`, `layer_image_1`, … |
-| GET | `/api/jobs/{id}` | `{status, progress, error}` |
-| GET | `/api/jobs/{id}/download` | finished MP4 |
-
-Limits (in `main.py`): video 500 MB, images 10 MB, 2 jobs at a time, files deleted after 1 hour.
-
-### Layers in the API
+The core idea (cover mode + logo top-right):
 
 ```bash
-curl -F video=@input.mp4 -F start=5 -F end=20 -F format=portrait -F mode=blur   -F layer_image_0=@sticker.png   -F 'layers=[
-    {"type":"hide","effect":"blur","x":0.68,"y":0.04,"w":0.30,"h":0.28,"from":null,"to":null},
-    {"type":"shape","shape":"rounded","x":0.05,"y":0.80,"w":0.90,"h":0.12,"fill":"#000000","opacity":0.6,"radius":0.3,"border":"#ffffff","border_width":0},
-    {"type":"image","image":"layer_image_0","x":0.70,"y":0.05,"w":0.25,"h":0.10,"opacity":1}]'   http://localhost:8000/api/clip
+ffmpeg -ss 5 -t 15 -i input.mp4 -i logo.png -filter_complex \
+ "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920[base]; \
+  [1:v]scale=194:-1[lg];[base][lg]overlay=W-w-42:42[vout]" \
+ -map "[vout]" -map "0:a?" -c:v libx264 -crf 23 -c:a aac out.mp4
 ```
 
-| Field | Values |
-|---|---|
-| `type` | `hide` · `shape` · `image` |
-| `x`, `y`, `w`, `h` | 0–1 (w, h at least 0.01; the box must stay inside: x + w ≤ 1, y + h ≤ 1) |
-| `from`, `to` | source seconds, or `null` = whole clip. Layers completely outside the clip are skipped |
-| `effect` (hide) | `blur` · `pixelate` · `solid` · `remove`. `solid` also uses `fill` + `opacity` |
-| `shape` (shape) | `rect` · `rounded` · `ellipse` |
-| `fill`, `border` | `#rrggbb` (`border: null` = no border) |
-| `opacity`, `radius` | 0–1 (`radius` = fraction of half the shorter side) |
-| `border_width` | 0–50 pixels at export size |
-| `image` (image) | name of the uploaded file field, e.g. `layer_image_0` |
-
-Anything wrong (bad JSON, more than 15 layers, unknown type/effect/shape, numbers out of range,
-bad colours, missing image, wrong image type, image over 10 MB) → **400** with a clear message.
-Requests without `layers` work exactly as before.
+The arguments are always a Python list (never a shell string). The server runs ffmpeg with the
+project folder as the working directory, so relative paths inside filters work on Windows too.
 
 ## Tests
 
 ```bash
 pip install -r requirements-dev.txt
-pytest tests            # ~1 minute: makes test videos with ffmpeg, then renders ~80 real clips
+pytest tests            # ~1.5 minutes: makes test videos with ffmpeg, then renders ~90 real clips
 ```
 
 ## Going to production
 
 1. **Queue** – replace `jobs.py` with Celery or RQ + Redis so jobs survive restarts and run on worker machines. `make_clip()` stays the same.
-2. **Storage** – put uploads/results in S3 / R2 and return a signed URL instead of serving from disk.
-3. **Upload once, export many** – save the source video with an id so users can make several clips without uploading again.
-4. **Speed** – on an NVIDIA server use `-c:v h264_nvenc` instead of `libx264` (much faster).
-5. **Nginx** – set `client_max_body_size 500M;` in front of uvicorn.
-6. **Next.js** – the UI is plain JS with no framework, so it moves into a Next.js page easily; point the fetch URLs at the FastAPI server and enable CORS.
-
-> Browser-only option: **ffmpeg.wasm** can run the same filter in the browser (no server cost),
-> but it is slow on long or HD videos and needs special headers (COOP/COEP). A server is better for real users.
+2. **Storage** – put sources / results in S3 / R2 (multipart upload fits the chunk API) and return signed URLs.
+3. **Speed** – on an NVIDIA server use `-c:v h264_nvenc` instead of `libx264` (much faster).
+4. **Nginx** – chunks are 8 MB, so `client_max_body_size 16M;` is enough for the new API (500M for the old `/api/clip`).
+5. **Next.js** – the UI is plain ES modules, so it moves into a Next.js app easily; point the fetch URLs at the FastAPI server and enable CORS.

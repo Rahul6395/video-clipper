@@ -15,12 +15,12 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
-from .clipper import ClipError, ClipOptions, make_clip
+from .config import JOB_TTL_SECONDS, MAX_PARALLEL_JOBS, ROOT
+from .render import ClipError, ClipOptions, make_clip
 
-MAX_PARALLEL_JOBS = 2          # ffmpeg is CPU-heavy; 1-2 per CPU core pair is sensible
-KEEP_RESULTS_SECONDS = 60 * 60  # delete uploads + results after 1 hour
+KEEP_RESULTS_SECONDS = JOB_TTL_SECONDS  # delete finished clips after this (default 1 hour)
 
 
 @dataclass
@@ -52,19 +52,24 @@ class JobManager:
         folder.mkdir(parents=True)
         return job_id, folder
 
-    def submit(self, job_id: str, folder: Path, src: Path, opts: ClipOptions) -> Job:
+    def submit(self, job_id: str, folder: Path, src: Path, opts: ClipOptions,
+               after: Optional[Callable[[], None]] = None) -> Job:
+        """
+        Start a job. after() runs when it ends (ok or not).
+        Default: delete src (the old one-off upload). /api/render passes a no-op to keep the source.
+        """
         self.cleanup()
         job = Job(id=job_id, folder=folder)
         with self._lock:
             self._jobs[job_id] = job
-        self._pool.submit(self._run, job, src, opts)
+        self._pool.submit(self._run, job, src, opts, after)
         return job
 
     def get(self, job_id: str) -> Optional[Job]:
         with self._lock:
             return self._jobs.get(job_id)
 
-    def _run(self, job: Job, src: Path, opts: ClipOptions) -> None:
+    def _run(self, job: Job, src: Path, opts: ClipOptions, after: Optional[Callable[[], None]]) -> None:
         job.status = "running"
         out = job.folder / "clip.mp4"
 
@@ -72,14 +77,18 @@ class JobManager:
             job.progress = f
 
         try:
-            make_clip(str(src), str(out), opts, on_progress=progress)
+            # cwd = project root, so relative paths inside filters work (also on Windows)
+            make_clip(str(src), str(out), opts, on_progress=progress, cwd=str(ROOT))
             job.output, job.status, job.progress = out, "done", 1.0
         except ClipError as e:
             job.status, job.error = "error", str(e)
         except Exception as e:  # never let a worker thread die silently
             job.status, job.error = "error", f"Unexpected error: {e}"
         finally:
-            src.unlink(missing_ok=True)  # the upload is no longer needed
+            try:
+                after() if after else src.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     def cleanup(self) -> None:
         cutoff = time.time() - KEEP_RESULTS_SECONDS
