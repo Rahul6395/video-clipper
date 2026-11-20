@@ -1,0 +1,71 @@
+{
+  "_comment": "Layouts: a background + slots. A slot is a box on the OUTPUT canvas (fractions 0-1) that is filled (cover-crop) by a region of the source. 'S' = the split (draggable), '1-S' = 1 minus the split. fit=true: the region is fitted inside the slot (not cropped). Served at GET /api/layouts; the Python renderer and the browser preview both read this file.",
+  "kinds": {
+    "facecam": {"label": "FACECAM", "color": "#ff4d6d"},
+    "game": {"label": "GAME", "color": "#2ecc71"},
+    "band": {"label": "BAND", "color": "#4da3ff"}
+  },
+  "layouts": [
+    {
+      "id": "full", "name": "Full-screen game", "formats": ["portrait", "square", "landscape", "original"],
+      "slots": [{"name": "game", "kind": "game", "x": 0, "y": 0, "w": 1, "h": 1}],
+      "background": "black"
+    },
+    {
+      "id": "facecam_game", "name": "Facecam + game", "formats": ["portrait"], "facecam": true,
+      "split": {"default": 0.4, "min": 0.25, "max": 0.6},
+      "slots": [
+        {"name": "facecam", "kind": "facecam", "x": 0, "y": 0, "w": 1, "h": "S"},
+        {"name": "game", "kind": "game", "x": 0, "y": "S", "w": 1, "h": "1-S"}
+      ],
+      "background": "black"
+    },
+    {
+      "id": "big_facecam", "name": "Big facecam", "formats": ["portrait"], "facecam": true,
+      "split": {"default": 0.6, "min": 0.4, "max": 0.75},
+      "slots": [
+        {"name": "game", "kind": "game", "x": 0, "y": 0, "w": 1, "h": "1-S"},
+        {"name": "facecam", "kind": "facecam", "x": 0, "y": "1-S", "w": 1, "h": "S"}
+      ],
+      "background": "black"
+    },
+    {
+      "id": "blur_back", "name": "Whole game, blurred back", "formats": ["portrait", "square", "landscape"],
+      "slots": [{"name": "game", "kind": "game", "x": 0, "y": 0, "w": 1, "h": 1, "fit": true}],
+      "background": "blur"
+    },
+    {
+      "id": "original", "name": "Original format", "formats": ["portrait", "square", "landscape"],
+      "slots": [{"name": "game", "kind": "game", "x": 0, "y": 0, "w": 1, "h": 1, "fit": true}],
+      "background": "black"
+    },
+    {
+      "id": "three_bands", "name": "Three bands", "formats": ["portrait"],
+      "slots": [
+        {"name": "band1", "kind": "band", "x": 0, "y": 0, "w": 1, "h": 0.33333},
+        {"name": "band2", "kind": "band", "x": 0, "y": 0.33333, "w": 1, "h": 0.33334},
+        {"name": "band3", "kind": "band", "x": 0, "y": 0.66667, "w": 1, "h": 0.33333}
+      ],
+      "background": "black"
+    },
+    {
+      "id": "square_game", "name": "Square game", "formats": ["portrait"],
+      "slots": [{"name": "game", "kind": "game", "x": 0, "y": 0.21875, "w": 1, "h": 0.5625}],
+      "background": "blur", "backgrounds": ["blur", "black"]
+    },
+    {
+      "id": "facecam_pip", "name": "Facecam bubble", "formats": ["portrait", "square", "landscape", "original"], "facecam": true,
+      "slots": [
+        {"name": "game", "kind": "game", "x": 0, "y": 0, "w": 1, "h": 1},
+        {"name": "facecam", "kind": "facecam", "pip": true}
+      ],
+      "background": "black",
+      "pip": {"corner": "bottom-right", "size": 0.32, "shape": "circle", "margin": 0.04,
+              "corners": ["top-left", "top-right", "bottom-left", "bottom-right"],
+              "shapes": ["circle", "rounded", "rect"], "size_min": 0.15, "size_max": 0.5}
+    }
+  ],
+  "divider": {"width_max": 12, "default_color": "#ffffff", "default_width": 4},
+  "pip_aspect": {"circle": 1, "rounded": 1.3333, "rect": 1.3333},
+  "pip_rounded_radius": 0.25
+}

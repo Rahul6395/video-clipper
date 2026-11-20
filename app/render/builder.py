@@ -1,7 +1,7 @@
 """
 Build the ONE ffmpeg command for a clip:
 
-  source -> hide areas -> reframe -> shape/image layers -> frame -> logo -> text -> encode
+  source -> hide areas -> reframe OR layout -> shape/image layers -> frame -> logo -> text -> encode
 
 Each step lives in its own module and adds filters to one Graph.
 """
@@ -21,6 +21,7 @@ from .core import ClipError, ClipOptions, VideoInfo, clamp, full_output_size, ou
 from .graph import Graph
 from .layers import hide_filters, layer_window, render_layer_assets, top_layer_filters
 from .overlays import frame_filters, logo_filters
+from .layout import LAYOUTS, layout_filters, render_mask, slot_rects
 from .reframe import reframe
 from .text import box_animated, text_filters, write_text_files
 
@@ -72,9 +73,25 @@ def build_command(src: str, dst: str, o: ClipOptions, info: VideoInfo,
             top_inputs.append(next_input)
             next_input += 1
 
+    # a round / rounded facecam bubble needs an alpha mask image
+    mask_inputs: dict[str, int] = {}
+    if o.layout:
+        if o.layout.id not in LAYOUTS:
+            raise ClipError(f"Unknown layout '{o.layout.id}'")
+        for r in slot_rects(LAYOUTS[o.layout.id], W, H, o.layout):
+            if r["pip"] in ("circle", "rounded"):
+                png = os.path.join(wd, f"{Path(dst).stem}_mask_{r['name']}.png")
+                render_mask(r["pip"], r["w"], r["h"]).save(png)
+                cmd += ["-loop", "1", "-t", f"{dur:.3f}", "-i", png]
+                mask_inputs[r["name"]] = next_input
+                next_input += 1
+
     g = Graph()
     cur = hide_filters(g, hide_layers, info.width, info.height, "0:v")   # 1. on the SOURCE
-    cur = reframe(g, cur, o.format, o.mode, o.crop_pos, W, H)            # 2. onto the canvas
+    if o.layout:                                                         # 2. onto the canvas
+        cur = layout_filters(g, cur, o.layout, info.width, info.height, W, H, scale, mask_inputs)
+    else:
+        cur = reframe(g, cur, o.format, o.mode, o.crop_pos, W, H)
     cur = top_layer_filters(g, top_layers, top_inputs, W, H, cur)        # 3. shapes + images
     if frame_idx is not None:                                            # 4. frame
         cur = frame_filters(g, cur, frame_idx, W, H)

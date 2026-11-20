@@ -260,3 +260,36 @@ textarea.txt:focus { border-color: var(--accent2); outline: none }
 .inline { display: flex; gap: 8px; align-items: center }
 .inline > * { flex: 1 }
 .inline > input[type=color], .inline > .check { flex: none }
+
+/* ---------- layouts (Framing tab) ---------- */
+.lay-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px }
+.lay-card { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 7px 4px; background: var(--panel2);
+            border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-size: 11px; color: var(--muted); line-height: 1.2; text-align: center }
+.lay-card:hover:not(:disabled) { border-color: var(--line2); color: var(--text) }
+.lay-card.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text) }
+.lay-card:disabled { opacity: .35; cursor: not-allowed }
+.lay-ico { position: relative; height: 54px; background: #0b0d11; border-radius: 4px; overflow: hidden; border: 1px solid var(--line2) }
+.lay-ico.blur { background: linear-gradient(135deg, #3a4150, #20242c) }
+.lay-ico i { position: absolute; border-radius: 2px; box-shadow: inset 0 0 0 1px #0006 }
+.slot-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); cursor: pointer }
+.slot-row + .slot-row { margin-top: 4px }
+.slot-row.sel { border-color: var(--accent2) }
+.slot-row .dot { width: 12px; height: 12px; border-radius: 3px; flex: none }
+.slot-row .nm { flex: 1; font-weight: 600; font-size: 12px; letter-spacing: .5px }
+.lbox.region { border-width: 2px; border-style: solid }
+.lbox.region.sel { box-shadow: 0 0 0 2px #fff8 }
+.cam-guess { position: absolute; border: 2px dashed var(--accent2); pointer-events: none; animation: pulse 1.2s ease-in-out infinite }
+.cam-guess span { position: absolute; left: -2px; top: -20px; background: var(--accent2); color: #000; font-size: 11px; padding: 1px 6px; border-radius: 4px; white-space: nowrap }
+@keyframes pulse { 50% { opacity: .45 } }
+.split-handle { position: absolute; left: 0; right: 0; height: 14px; margin-top: -7px; cursor: ns-resize; pointer-events: auto; touch-action: none }
+.split-handle::before { content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 2px; background: #ffffffa0 }
+.split-handle::after { content: "⇕"; position: absolute; left: 50%; top: -5px; transform: translateX(-50%); background: var(--accent2); color: #000;
+                       font-size: 12px; line-height: 22px; width: 22px; text-align: center; border-radius: 50% }
+.split-handle:hover::before { background: var(--accent2) }
+/* region boxes can be as big as the video: only the label + corner catch the mouse (so the video
+   controls under them still work), unless the box is selected */
+.lbox.region { pointer-events: none; z-index: 0; outline: none }
+.lbox.region .tag, .lbox.region .rs { pointer-events: auto; cursor: move }
+.lbox.region .rs { cursor: nwse-resize }
+.lbox.region .tag { top: 0; left: 0; border-radius: 0 0 6px 0; font-weight: 700; letter-spacing: .5px }
+.lbox.region.sel { pointer-events: auto; z-index: 1 }

@@ -5,6 +5,7 @@ import { api } from '../api.js';
 import { CFG, framingDefaults } from '../project.js';
 import { Preview, outSize, primeAsset } from '../preview.js';
 import { $, $$, buildSeg, fmtTime, setSeg, setVal, toast } from '../ui.js';
+import * as framingTab from './framing.js';
 import * as layersTab from './layers.js';
 import * as textsTab from './texts.js';
 import { setEnd, setStart } from './moments.js';
@@ -13,6 +14,7 @@ let preview = null;
 
 export function init(app) {
   preview = new Preview($('#pv'));
+  framingTab.init(app);   // created first, so its big region boxes sit under the hide-area boxes
   layersTab.init(app);
   textsTab.init(app);
 
@@ -26,9 +28,8 @@ export function init(app) {
     p.output.format = v;
     const i = app.videoInfo(), [W, H] = outSize(v, i.width, i.height);
     layersTab.refitImages(p, W, H);   // images keep their shape on the new canvas
+    framingTab.onFormatChange(p);     // a layout that exists for this size, crops in the new slot shapes
   }));
-  buildSeg($('#modeSeg'), 'mode', CFG.modes, (v) => set((p) => { p.reframe.mode = v; }));
-  $('#cropPos').addEventListener('input', (e) => set((p) => { p.reframe.crop_pos = e.target.value / 100; }, 'crop'));
   $('#logoPos').innerHTML = Object.entries(CFG.logo_positions).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
   $('#logoPos').addEventListener('change', (e) => set((p) => { p.logo.pos = e.target.value; }));
   $('#logoOp').addEventListener('input', (e) => set((p) => { p.logo.opacity = e.target.value / 100; }, 'logoOp'));
@@ -36,7 +37,10 @@ export function init(app) {
   $('#mute').addEventListener('change', (e) => set((p) => { p.mute = e.target.checked; }));
   $('#resetFraming').onclick = () => {
     const i = app.videoInfo();
-    set((p) => { framingDefaults(p); const [W, H] = outSize(p.output.format, i.width, i.height); layersTab.refitImages(p, W, H); });
+    set((p) => {
+      framingDefaults(p); const [W, H] = outSize(p.output.format, i.width, i.height); layersTab.refitImages(p, W, H);
+    });
+    app.session.selRegion = null;
     toast('Framing reset. Press Ctrl+Z to undo.', 'info');
   };
   assetPicker(app, $('#logoRow'), 'logo', 'No logo', (p, a) => {
@@ -91,11 +95,7 @@ export function render(app) {
 
   // framing
   setSeg($('#fmtSeg'), p.output.format);
-  setSeg($('#modeSeg'), p.reframe.mode);
-  $('#modeField').querySelector('.seg').classList.toggle('disabled', p.output.format === 'original');
-  $('#cropField').classList.toggle('hidden', p.output.format === 'original' || p.reframe.mode !== 'cover');
-  setVal($('#cropPos'), Math.round(p.reframe.crop_pos * 100));
-  $('#cropVal').textContent = `${Math.round(p.reframe.crop_pos * 100)}%`;
+  framingTab.render();
   renderAsset($('#logoRow'), p.logo);
   renderAsset($('#frameRow'), p.frame);
   $('#logoOpts').classList.toggle('hidden', !p.logo);
@@ -125,12 +125,14 @@ export function frame(app) {
   $('#pvPlay').textContent = m.paused ? '▶' : '❚❚';
   // boxes: source picture rect (object-fit: contain) and the preview canvas rect
   const cv = $('#pv'), pvRect = { x: cv.offsetLeft, y: cv.offsetTop, w: cv.clientWidth, h: cv.clientHeight };
+  framingTab.frame(m.pictureRect(), pvRect);
   layersTab.frame(m.pictureRect(), pvRect);
   textsTab.frame(pvRect);
 }
 
 export function onKey(e, app) {
-  // Delete / arrows / Esc act on the selected text or layer
+  // Delete / arrows / Esc act on the selected slot crop, text or layer
+  if (app.session.selRegion !== null && framingTab.onKey(e)) return;
   if (app.session.selText !== null || app.session.tab === 'text') {
     if (textsTab.onKey(e)) return;
   }

@@ -5,7 +5,8 @@ or 16:9, layers, logo, frame) → **export** an MP4. Export as many versions as 
 uploading again. One FFmpeg pass does everything.
 
 The full plan (7 phases) is in [docs/FEATURES.md](docs/FEATURES.md). **Done:** Phase 1 (foundation),
-Phase 2 (layers) and Phase 5 (text + emoji stickers). Next: Phase 3 (layouts + facecam), Phase 4 (overlay packs).
+Phase 2 (layers), Phase 3 (layouts + facecam detection) and Phase 5 (text + emoji stickers).
+Next: Phase 3b (a different video per slot + templates), Phase 4 (overlay packs).
 
 ```
 video-clipper/
@@ -15,6 +16,7 @@ video-clipper/
 │   ├── sources.py       ← chunked, resumable video upload; frames; 24 h clean-up
 │   ├── assets.py        ← logos / frames / images, uploaded once, used by id
 │   ├── library.py       ← fonts + emoji the app ships with (only ids from the manifests)
+│   ├── detect/facecam.py ← finds the webcam box (OpenCV YuNet + border lines)
 │   ├── jobs.py          ← background jobs + progress %
 │   ├── clipper.py       ← CLI + the old import path (uses app/render)
 │   └── render/
@@ -22,7 +24,9 @@ video-clipper/
 │       ├── spec.py      ← RenderSpec (Pydantic): what the browser sends
 │       ├── graph.py     ← helper to build -filter_complex with named labels
 │       ├── layers.py    ← hide areas, shapes, images
-│       ├── reframe.py   ← portrait / square / landscape / original
+│       ├── layouts.json ← the layouts (slots, split, background) – shared with the preview
+│       ├── layout.py    ← layouts: crop source regions into slots on a background
+│       ├── reframe.py   ← old cover / blur / fit (specs without a layout)
 │       ├── overlays.py  ← frame + logo
 │       ├── text.py      ← text blocks -> .ass files for libass (+ background boxes)
 │       ├── builder.py   ← puts the steps together, runs ffmpeg
@@ -34,9 +38,10 @@ video-clipper/
 │   ├── emoji/           ← 181 Noto Emoji PNGs (+ thumbs/) + emoji.json + licence
 │   └── js/              ← ES modules, no framework
 │       ├── main.js  api.js  store.js (undo)  project.js  upload.js  media.js
-│       ├── timeline.js  preview.js  boxes.js  ui.js  text.js (layout + drawing)  emoji.js (picker)
-│       └── steps/  source.js  moments.js  adjust.js  layers.js  texts.js  export.js
+│       ├── timeline.js  preview.js  boxes.js  ui.js  text.js  emoji.js  layouts.js
+│       └── steps/  source.js  moments.js  adjust.js  framing.js  layers.js  texts.js  export.js
 ├── tools/               ← make_fonts.py, make_emoji.py (run once; their output is committed)
+├── models/              ← face detection model, downloaded on first use (not in git)
 ├── tests/               ← pytest (test videos are made with ffmpeg)
 ├── docs/FEATURES.md
 ├── requirements.txt / requirements-dev.txt
@@ -81,6 +86,34 @@ docker run -p 8000:8000 -v clipper-storage:/app/storage video-clipper
 - **Autosave:** every change is saved in the browser (localStorage) for that video.
 - **Formats the browser can't play** (e.g. MPEG-2, some HEVC/ProRes): you see frames from the server instead of the video. Export works normally.
 - **Keys:** Space play/pause · I / O set start/end · ← → move the playhead (step 2) · Delete / arrows / Esc for the selected layer (step 3).
+
+## Layouts and facecam (Framing tab)
+
+Pick a layout card (red = facecam, green = game). Each slot is filled by a **region of your video**:
+drag the coloured boxes on the source player (label = move, corner = size). A box keeps the shape of
+its slot, so nothing is ever stretched. Arrow keys move the selected box (`Shift` = bigger steps).
+
+| Layout | 9:16 | 1:1 / 16:9 |
+|---|---|---|
+| Full-screen game | ✓ | ✓ |
+| Facecam + game (split 25–60 %, drag the line on the preview) | ✓ | |
+| Big facecam (split 40–75 %) | ✓ | |
+| Whole game, blurred back | ✓ | ✓ |
+| Original format (black bars) | ✓ | ✓ |
+| Three bands | ✓ | |
+| Square game (blurred or black around it) | ✓ | |
+| Facecam bubble (corner, size, circle / rounded / rectangle) | ✓ | ✓ |
+
+Optional line between bands (colour, 0–12 px). Changing the size keeps your layout if it exists there.
+
+**Facecam detection** runs by itself when the upload is finished: "A camera was found … Is it your
+facecam?" – **Confirm** (switches to Facecam + game with the webcam in the top band), **Adjust**
+(same, then drag the box) or **No camera** (facecam layouts are switched off). "🔍 Detect facecam"
+runs it again. How: 12 frames → faces with OpenCV YuNet → a face that stays in one place is the
+facecam (a moving face is part of the game) → the box is grown and snapped to the webcam's border lines.
+
+The old Cover / Blur background / Black bars choices are now the Full / Blurred back / Original layouts;
+old projects are converted automatically and old API requests without `layout` render exactly as before.
 
 ## Text and emoji
 
@@ -176,7 +209,9 @@ curl -o clip.mp4 localhost:8000/api/jobs/<job>/download
 | POST | `/api/assets` | multipart `file` (PNG/JPG/WEBP ≤ 10 MB) → `{asset_id, width, height}` |
 | GET | `/api/assets/{id}` | the image |
 | POST | `/api/render` | RenderSpec JSON (above) → `{id}` |
-| GET | `/api/jobs/{id}` | `{status, progress, error}` |
+| GET | `/api/layouts` | the layouts (slots, splits, colours) – same file the renderer uses |
+| POST | `/api/sources/{id}/detect-facecam` | `{start?, end?}` → `{id}` (a job); the job's `result` = `{found, box: {x, y, w, h}, confidence}` |
+| GET | `/api/jobs/{id}` | `{status, progress, error, result?}` |
 | GET | `/api/jobs/{id}/download` | finished MP4 |
 
 **RenderSpec rules** (`app/render/spec.py`): everything is checked; anything wrong → **400** with a
@@ -194,6 +229,20 @@ errors. Files are only referenced by `source_id` / `asset_id`, never by path.
 | shape `shape` | `rect` · `rounded` · `ellipse`, + `fill`, `opacity`, `radius` (fraction of half the shorter side), `border` (`#rrggbb` or null), `border_width` 0–50 px |
 | image | `asset_id`, `opacity` |
 | emoji | `emoji` (an id from `static/emoji/emoji.json`, e.g. `"1f525"` = 🔥), `opacity` |
+
+**Layout** (optional – without it the old `reframe` is used):
+
+```json
+"layout": {"id": "facecam_game", "split": 0.4,
+           "slots": {"facecam": {"segments": [{"region": {"x": 0.77, "y": 0.59, "w": 0.2, "h": 0.25}}]},
+                     "game":    {"segments": [{"region": {"x": 0.2, "y": 0, "w": 0.53, "h": 1}}]}},
+           "divider": {"color": "#ffffff", "width": 4}, "background": null, "pip": null}
+```
+
+`id` from `/api/layouts` (it must exist for the output format) · `split` within the layout's range ·
+a slot without a region gets a centred crop · `background` `blur`/`black` (Square game) ·
+`pip` `{corner, size 0.15–0.5, shape circle|rounded|rect}` (Facecam bubble). Each slot has one
+`segment` for now; Phase 3b adds other videos, in/out points and several segments per slot.
 
 **Texts** (`"texts": [...]`, max 15, drawn above everything, in list order):
 
@@ -287,7 +336,7 @@ Windows `C:` escaping problems.
 
 ```bash
 pip install -r requirements-dev.txt
-pytest tests            # ~1.5 minutes: makes test videos with ffmpeg, then renders ~90 real clips
+pytest tests            # ~1.5 minutes: makes test videos with ffmpeg, then renders ~150 real clips
 ```
 
 ## Going to production
@@ -297,3 +346,10 @@ pytest tests            # ~1.5 minutes: makes test videos with ffmpeg, then rend
 3. **Speed** – on an NVIDIA server use `-c:v h264_nvenc` instead of `libx264` (much faster).
 4. **Nginx** – chunks are 8 MB, so `client_max_body_size 16M;` is enough for the new API (500M for the old `/api/clip`).
 5. **Next.js** – the UI is plain ES modules, so it moves into a Next.js app easily; point the fetch URLs at the FastAPI server and enable CORS.
+
+## Licences of bundled files
+
+- Fonts: SIL Open Font License (`static/fonts/*-OFL.txt`)
+- Emoji: Noto Emoji by Google, Apache 2.0 (`static/emoji/LICENSE-noto-emoji.txt`)
+- Face model (downloaded): YuNet from OpenCV Zoo, MIT
+- Test photo `tests/fixtures/astronaut.png`: NASA, public domain (via scikit-image)

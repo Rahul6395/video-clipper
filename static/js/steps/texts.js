@@ -37,7 +37,7 @@ const PRESETS = {
 
 export function select(id) {
   app.session.selText = id;
-  if (id !== null) { app.session.selected = null; app.session.tab = 'text'; }   // one selection at a time
+  if (id !== null) { app.session.selected = null; app.session.selRegion = null; app.session.tab = 'text'; }   // one selection at a time
   propsSig = '';
   app.render();
 }

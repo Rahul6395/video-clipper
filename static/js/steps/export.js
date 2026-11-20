@@ -3,6 +3,7 @@
 
 import { api } from '../api.js';
 import { CFG, buildSpec } from '../project.js';
+import { LAYOUTS } from '../layouts.js';
 import { outSize } from '../preview.js';
 import { fontsReady } from '../text.js';
 import { $, fmtTime, toast } from '../ui.js';
@@ -95,7 +96,7 @@ export function render(app) {
   const rows = [
     ['Clip', `${fmtTime(p.start)} → ${fmtTime(p.end)} (${fmtTime(p.end - p.start)})`],
     ['Size', `${CFG.formats[p.output.format].label} · ${W}×${H}`],
-    ['Fill', p.output.format === 'original' ? '—' : CFG.modes[p.reframe.mode]],
+    ['Layout', p.layout ? LAYOUTS[p.layout.id].name : CFG.modes[p.reframe.mode]],
     ['Layers', visible.length ? `${visible.length}${p.layers.length > visible.length ? ` (+${p.layers.length - visible.length} hidden)` : ''}` : 'none'],
     ['Texts', (p.texts || []).filter((t) => t.visible).length || 'none'],
     ['Logo / frame', [p.logo && 'logo', p.frame && 'frame'].filter(Boolean).join(' + ') || 'none'],

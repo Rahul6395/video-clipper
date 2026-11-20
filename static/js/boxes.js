@@ -6,7 +6,7 @@
 //
 //   const b = new Boxes(ovEl, { onSelect(id), onDrag(id, start, dx, dy, {resize, shift}) })
 //   b.place(rect)                          rect = where the picture is inside the overlay's parent
-//   b.sync(items, selectedId)              items = [{id, name, x, y, w, h, dim}]
+//   b.sync(items, selectedId)              items = [{id, name, x, y, w, h, dim, color}]
 
 export class Boxes {
   constructor(ov, { onSelect, onDrag, onDragEnd }) {
@@ -36,6 +36,11 @@ export class Boxes {
       const tag = el.firstChild;
       if (tag.textContent !== it.name) tag.textContent = it.name;
       el.classList.toggle('sel', it.id === selectedId);
+      if (it.color && el._color !== it.color) {        // layout region boxes have their slot colour
+        el._color = it.color;
+        el.style.borderColor = it.color; tag.style.background = it.color; tag.style.color = '#000';
+        el.classList.add('region');
+      }
       el.classList.toggle('off', !!it.dim);
       el.style.left = it.x * 100 + '%'; el.style.top = it.y * 100 + '%';
       el.style.width = it.w * 100 + '%'; el.style.height = it.h * 100 + '%';

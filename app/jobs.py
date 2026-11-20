@@ -31,11 +31,15 @@ class Job:
     progress: float = 0.0       # 0..1
     error: Optional[str] = None
     output: Optional[Path] = None
+    result: Optional[dict] = None   # tasks (e.g. facecam detection) return data instead of a file
     created: float = field(default_factory=time.time)
 
     def public(self) -> dict:
-        return {"id": self.id, "status": self.status,
-                "progress": round(self.progress * 100, 1), "error": self.error}
+        out = {"id": self.id, "status": self.status,
+               "progress": round(self.progress * 100, 1), "error": self.error}
+        if self.result is not None:
+            out["result"] = self.result
+        return out
 
 
 class JobManager:
@@ -63,6 +67,29 @@ class JobManager:
         with self._lock:
             self._jobs[job_id] = job
         self._pool.submit(self._run, job, src, opts, after)
+        return job
+
+    def submit_task(self, fn: Callable[[], dict], error_types: tuple = ()) -> Job:
+        """
+        Run fn() in the background (e.g. facecam detection). Its dict becomes job.result.
+        Exceptions of error_types are shown to the user as they are; others as "Unexpected error".
+        """
+        self.cleanup()
+        job_id, folder = self.new_folder()
+        job = Job(id=job_id, folder=folder)
+        with self._lock:
+            self._jobs[job_id] = job
+
+        def run():
+            job.status = "running"
+            try:
+                job.result, job.status, job.progress = fn(), "done", 1.0
+            except error_types as e:
+                job.status, job.error = "error", str(e)
+            except Exception as e:
+                job.status, job.error = "error", f"Unexpected error: {e}"
+
+        self._pool.submit(run)
         return job
 
     def get(self, job_id: str) -> Optional[Job]:

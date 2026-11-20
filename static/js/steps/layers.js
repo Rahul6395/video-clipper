@@ -34,7 +34,7 @@ const outWH = () => { const i = app.videoInfo(); return outSize(app.project.outp
 
 export function select(id) {
   app.session.selected = id;
-  if (id !== null) { app.session.selText = null; app.session.tab = 'layers'; }   // clicking a box opens its properties
+  if (id !== null) { app.session.selText = null; app.session.selRegion = null; app.session.tab = 'layers'; }   // clicking a box opens its properties
   propsSig = '';
   app.render();
 }

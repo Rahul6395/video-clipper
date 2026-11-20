@@ -10,7 +10,7 @@ import subprocess
 import threading
 from dataclasses import dataclass, field
 from fractions import Fraction
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 from ..config import CONSTANTS
 
@@ -124,6 +124,7 @@ class ClipOptions:
     preset: str = "veryfast"
     layers: list[Layer] = field(default_factory=list)  # in order bottom -> top
     texts: list[TextItem] = field(default_factory=list)  # drawn above the logo, bottom -> top
+    layout: Optional[Any] = None   # layout.LayoutOptions; None = the old format/mode reframe
     max_short_side: Optional[int] = None  # e.g. 720 for draft quality (None = full size)
 
 

@@ -4,6 +4,7 @@
 
 import { api } from './api.js';
 import { emojiUrl } from './emoji.js';
+import { LAYOUT_DATA, dividerYs, fitRect, regionOf, slotRects } from './layouts.js';
 import { CFG } from './project.js';
 import { drawTexts } from './text.js';
 
@@ -114,6 +115,49 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
 
+/* ---------------- layouts: slots filled with regions of the source (same as layout.py) ---------------- */
+function drawLayout(ctx, L, img, vw, vh, cw, ch, W, H, fitWhole) {
+  const s = cw / W, rects = slotRects(L, W, H);
+  if (!rects.length) return;
+  const first = rects[0];
+  const covers = !first.fit && !first.pip && first.x === 0 && first.y === 0 && first.w === W && first.h === H;
+  const bg = L.background || LAYOUTS_BG(L.id);
+  if (!covers && bg === 'blur') {            // blurred, zoomed copy of the whole source
+    ctx.save(); ctx.filter = `blur(${Math.round(cw * 0.05)}px) brightness(0.88)`;
+    ctx.translate(-cw * 0.05, -ch * 0.05); ctx.scale(1.1, 1.1);
+    fitWhole('cover', 0.5); ctx.restore();
+  }
+  // img may be the hidden-areas canvas (smaller than the video): regions are fractions, so scale them
+  const iw = img.videoWidth || img.naturalWidth || img.width, ih = img.videoHeight || img.naturalHeight || img.height;
+  for (const r of rects) {
+    const reg = regionOf(L, r, vw, vh);
+    let sx = reg.x * iw, sy = reg.y * ih, sw = reg.w * iw, sh = reg.h * ih;
+    let d = { x: r.x, y: r.y, w: r.w, h: r.h };
+    if (r.fit) {
+      d = fitRect(reg.w * vw, reg.h * vh, r);
+    } else {                                 // cover: cut the region's extra from the middle
+      const want = r.w / r.h;
+      if (sw / sh > want) { const nw = sh * want; sx += (sw - nw) / 2; sw = nw; } else { const nh = sw / want; sy += (sh - nh) / 2; sh = nh; }
+    }
+    ctx.save();
+    if (r.pip) {                             // round / rounded facecam bubble
+      ctx.beginPath();
+      if (r.pip === 'circle') ctx.ellipse((r.x + r.w / 2) * s, (r.y + r.h / 2) * s, r.w / 2 * s, r.h / 2 * s, 0, 0, Math.PI * 2);
+      else if (r.pip === 'rounded') ctx.roundRect(r.x * s, r.y * s, r.w * s, r.h * s, LAYOUT_DATA.pip_rounded_radius * Math.min(r.w, r.h) * s);
+      else ctx.rect(r.x * s, r.y * s, r.w * s, r.h * s);
+      ctx.clip();
+    }
+    ctx.drawImage(img, sx, sy, sw, sh, d.x * s, d.y * s, d.w * s, d.h * s);
+    ctx.restore();
+  }
+  if (L.divider?.on && L.divider.width > 0) {
+    ctx.fillStyle = L.divider.color;
+    const lw = Math.max(1, Math.round(L.divider.width));
+    for (const y of dividerYs(rects, H)) ctx.fillRect(0, (y - Math.floor(lw / 2)) * s, cw, lw * s);
+  }
+}
+const LAYOUTS_BG = (id) => LAYOUT_DATA.layouts.find((l) => l.id === id)?.background || 'black';
+
 /* ---------------- the whole picture ---------------- */
 export class Preview {
   constructor(canvas) { this.cv = canvas; this.ctx = canvas.getContext('2d'); }
@@ -139,7 +183,8 @@ export class Preview {
       ctx.drawImage(img, (cw - dw) * pos, (ch - dh) * pos, dw, dh);
     };
     const { mode, crop_pos } = p.reframe;
-    if (p.output.format === 'original') ctx.drawImage(img, 0, 0, cw, ch);
+    if (p.layout) drawLayout(ctx, p.layout, img, vw, vh, cw, ch, W, H, fit);   //    a layout (Phase 3)
+    else if (p.output.format === 'original') ctx.drawImage(img, 0, 0, cw, ch);
     else if (mode === 'cover') fit('cover', crop_pos);
     else if (mode === 'fit') fit('fit', 0.5);
     else {

@@ -12,6 +12,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY static ./static
 
+# download the face detection model (facecam detection) now, so the container needs no internet for it
+RUN python -c "from app.detect.facecam import _yunet_model; assert _yunet_model(), 'model download failed'"
+
 # uploaded videos, assets and finished clips (keep them across container restarts)
 VOLUME /app/storage
 

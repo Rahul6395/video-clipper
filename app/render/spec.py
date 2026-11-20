@@ -23,6 +23,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 from ..config import CONSTANTS
 from ..library import EMOJI, FONTS, emoji_path, strip_emoji
 from .core import MAX_BORDER_PX, MAX_LAYERS, QUALITY, ClipOptions, Layer, TextItem
+from .layout import DATA as LAYOUT_DATA
+from .layout import LAYOUTS, LayoutOptions
 
 T = CONSTANTS["text"]
 
@@ -210,6 +212,90 @@ class TextLayer(Strict):
         )
 
 
+# ------------------------------------------------------------------ layout (Phase 3)
+
+class Region(Strict):
+    """A box on the source video (fractions 0-1) that fills a slot."""
+    x: Frac
+    y: Frac
+    w: Size
+    h: Size
+
+    @model_validator(mode="after")
+    def _inside(self):
+        if self.x + self.w > 1.001 or self.y + self.h > 1.001:
+            raise ValueError("the region goes outside the video (x + w and y + h must be <= 1)")
+        return self
+
+
+class Segment(Strict):
+    """
+    What plays in a slot. Phase 3: one segment per slot, from the spec's own source and start/end.
+    (Phase 3b will allow other sources, in/out points and several segments per slot.)
+    """
+    region: Optional[Region] = None      # None = a centred crop with the slot's shape
+    source_id: Optional[ID] = None       # must be the spec's source_id for now
+
+
+class Slot(Strict):
+    segments: Annotated[list[Segment], Field(min_length=1, max_length=1)]
+
+
+class Divider(Strict):
+    color: Color = "#ffffff"
+    width: Annotated[float, Field(ge=0, le=LAYOUT_DATA["divider"]["width_max"])] = 4
+
+
+class Pip(Strict):
+    corner: Literal["top-left", "top-right", "bottom-left", "bottom-right"] = "bottom-right"
+    size: Annotated[float, Field(ge=0.15, le=0.5)] = 0.32
+    shape: Literal["circle", "rounded", "rect"] = "circle"
+
+
+class LayoutSpec(Strict):
+    id: str
+    split: Optional[Annotated[float, Field(ge=0, le=1)]] = None
+    slots: dict[str, Slot] = {}
+    divider: Optional[Divider] = None
+    background: Optional[Literal["blur", "black"]] = None
+    pip: Optional[Pip] = None
+
+    @model_validator(mode="after")
+    def _check(self):
+        lay = LAYOUTS.get(self.id)
+        if not lay:
+            raise ValueError(f"unknown layout '{self.id}' (use one of: {', '.join(LAYOUTS)})")
+        names = {s["name"] for s in lay["slots"]}
+        extra = set(self.slots) - names
+        if extra:
+            raise ValueError(f"layout '{self.id}' has no slot {sorted(extra)} (slots: {sorted(names)})")
+        sp = lay.get("split")
+        if self.split is not None:
+            if not sp:
+                raise ValueError(f"layout '{self.id}' has no split")
+            if not sp["min"] <= self.split <= sp["max"]:
+                raise ValueError(f"split must be between {sp['min']} and {sp['max']} for '{self.id}'")
+        if self.background and self.background not in lay.get("backgrounds", []):
+            raise ValueError(f"layout '{self.id}' has no background choice")
+        if self.pip and "pip" not in lay:
+            raise ValueError(f"layout '{self.id}' has no facecam bubble")
+        return self
+
+    def to_options(self) -> LayoutOptions:
+        regions = {}
+        for name, slot in self.slots.items():
+            r = slot.segments[0].region
+            if r:
+                regions[name] = (r.x, r.y, r.w, r.h)
+        return LayoutOptions(
+            id=self.id, split=self.split, regions=regions,
+            divider_color=self.divider.color.lower() if self.divider and self.divider.width > 0 else None,
+            divider_width=self.divider.width if self.divider else 0, background=self.background,
+            pip_corner=self.pip.corner if self.pip else None, pip_size=self.pip.size if self.pip else None,
+            pip_shape=self.pip.shape if self.pip else None,
+        )
+
+
 class RenderSpec(Strict):
     source_id: ID
     start: Seconds
@@ -221,11 +307,21 @@ class RenderSpec(Strict):
     mute: bool = False
     layers: Annotated[list[AnyLayer], Field(max_length=MAX_LAYERS)] = []
     texts: Annotated[list[TextLayer], Field(max_length=T["max_texts"])] = []
+    layout: Optional[LayoutSpec] = None    # None = the old reframe (mode + crop_pos)
 
     @model_validator(mode="after")
     def _check_times(self):
         if self.end - self.start < 0.1:
             raise ValueError("end must be at least 0.1 s after start")
+        if self.layout:
+            lay = LAYOUTS[self.layout.id]
+            if self.output.format not in lay["formats"]:
+                raise ValueError(f"layout '{self.layout.id}' is not available for {self.output.format} "
+                                 f"(use: {', '.join(lay['formats'])})")
+            for name, slot in self.layout.slots.items():
+                sid = slot.segments[0].source_id
+                if sid and sid != self.source_id:
+                    raise ValueError(f"slot '{name}': a different video per slot comes in Phase 3b")
         return self
 
     def asset_ids(self) -> list[str]:
@@ -261,6 +357,7 @@ class RenderSpec(Strict):
             logo_opacity=self.logo.opacity if self.logo else 1.0,
             mute=self.mute, crf=q["crf"], preset=q["preset"], max_short_side=q["max_short_side"],
             layers=layers, texts=[t.to_item() for t in self.texts],
+            layout=self.layout.to_options() if self.layout else None,
         )
 
 

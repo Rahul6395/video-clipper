@@ -8,6 +8,7 @@ import { api } from './api.js';
 import { Media } from './media.js';
 import { CFG, saveProject, setConfig } from './project.js';
 import { createStore } from './store.js';
+import { loadLayouts } from './layouts.js';
 import { loadFonts } from './text.js';
 import { $, $$, debounce, isTyping, toast } from './ui.js';
 import * as stepSource from './steps/source.js';
@@ -22,6 +23,8 @@ export const app = {
   session: {
     selected: null,      // selected layer id (Layers tab)
     selText: null,       // selected text id (Text tab)
+    selRegion: null,     // selected layout slot (its region box on the source)
+    facecam: null,       // facecam detection: {state: running|found|none|error, box, confidence, answered}
     step: 1,
     reached: 1,          // highest step the user has opened (steps unlock in order)
     file: null,          // the local File (if any)
@@ -122,6 +125,7 @@ function onKey(e) {
 async function boot() {
   try {
     setConfig(await api.config());
+    await loadLayouts();
   } catch (e) {
     document.body.innerHTML = `<p style="padding:40px">Could not reach the server: ${e.message}</p>`;
     return;

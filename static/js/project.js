@@ -4,6 +4,7 @@
 // Things that must NOT be undone (upload progress, video info, current step) live in
 // `session` in main.js instead.
 
+import { LAYOUTS, LAYOUT_DATA } from './layouts.js';
 import { textSpec } from './text.js';
 import { r4 } from './ui.js';
 
@@ -19,7 +20,9 @@ export function newProject(source, duration) {
     // default clip: the whole video if it is short, else the first 30 s
     end: duration ? (duration <= 60 ? duration : 30) : 0,
     output: { format: d.format, quality: d.quality },
-    reframe: { mode: d.mode, crop_pos: d.crop_pos },
+    reframe: { mode: d.mode, crop_pos: d.crop_pos },   // old projects; new ones use `layout`
+    layout: newLayout(),
+    noFacecam: false,       // the user said "No camera": facecam layouts are switched off
     frame: null,            // {asset_id, name}
     logo: null,             // {asset_id, name, pos, size, opacity}
     mute: false,
@@ -29,11 +32,40 @@ export function newProject(source, duration) {
   };
 }
 
+/** A layout as kept in the project. regions: slot -> {x, y, w, h} on the source (missing = centred crop). */
+export function newLayout(id = 'full') {
+  const dv = LAYOUT_DATA.divider;
+  return { id, split: null, regions: {}, background: null,
+           divider: { on: false, color: dv.default_color, width: dv.default_width },
+           pip: { corner: 'bottom-right', size: 0.32, shape: 'circle' } };
+}
+
 export function framingDefaults(p) {
   const d = CFG.defaults;
   p.output.format = d.format;
   p.reframe = { mode: d.mode, crop_pos: d.crop_pos };
+  p.layout = newLayout();
   p.frame = null; p.logo = null; p.mute = false;
+}
+
+/** The "layout" part of the RenderSpec. */
+function layoutSpec(L) {
+  const lay = LAYOUTS[L.id];
+  const names = new Set(lay.slots.map((s) => s.name));
+  const slots = {};
+  for (const [name, r] of Object.entries(L.regions || {})) {
+    if (!names.has(name)) continue;
+    const w = Math.min(1, r4(r.w)), h = Math.min(1, r4(r.h));
+    slots[name] = { segments: [{ region: { x: Math.min(r4(r.x), r4(1 - w)), y: Math.min(r4(r.y), r4(1 - h)), w, h } }] };
+  }
+  return {
+    id: L.id,
+    split: lay.split && L.split != null ? r4(L.split) : null,
+    slots,
+    divider: L.divider?.on && L.divider.width > 0 ? { color: L.divider.color, width: +(+L.divider.width).toFixed(2) } : null,
+    background: lay.backgrounds && L.background ? L.background : null,
+    pip: lay.pip ? { corner: L.pip.corner, size: r4(L.pip.size), shape: L.pip.shape } : null,
+  };
 }
 
 /* ---------------- autosave (localStorage, one record per source) ---------------- */
@@ -101,5 +133,6 @@ export function buildSpec(p, sourceId, W, H) {
     mute: !!p.mute,
     layers,
     texts,
+    layout: p.layout ? layoutSpec(p.layout) : null,
   };
 }

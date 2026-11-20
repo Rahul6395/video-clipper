@@ -191,6 +191,106 @@ Portrait (9:16) layouts:
 
 ---
 
+## Phase 3b – Multi-clip layouts + frame templates
+*(Build after Phase 3. It reuses the layout engine and the Phase 1 sources API.)*
+
+**Goal:** one output frame where each slot plays a DIFFERENT video. For example, the reaction cam on top and gameplay underneath, like stacked reaction Shorts, with text and captions on top. A slot can also play several clips one after another.
+
+### Media bin
+- Step 1 accepts several videos. Each is uploaded once as its own source.
+- They appear in a bin with a thumbnail, name and length. The user can remove one, or add more at any time.
+
+### Slots
+- Every layout slot has a **playlist of segments**: `[{source_id, in, out, region, volume, muted}]` (usually just one).
+- **Assigning videos:** the user drags a video from the bin onto a slot in the preview, or picks it from a dropdown in the slot panel.
+- **Crop region:**
+  - `region` is the crop box on that source, with its aspect locked to the slot (as in Phase 3). The default is a centred cover crop.
+  - Each segment has a "Detect facecam" button.
+- **Length:**
+  - One slot is the **main** slot (star icon). The output length equals the main slot's total length (max 3 min, configurable).
+  - Other slots that are longer get cut.
+  - For other slots that are shorter, choose per slot: freeze the last frame (default), loop, or black.
+- **In/out points:** when a slot is selected, the left source player switches to that slot's video. The user scrubs to a point and presses "Set in here". The out point is in + the needed length, or set by the user.
+- **Sync by audio** (optional in this phase): find the time offset between two sources by cross-correlating their audio (first 60 s, 8 kHz mono, numpy FFT), then set the in-points so they line up. This is for reaction and gameplay recorded separately.
+- Every layout with 2 or more slots accepts different sources. The divider between bands stays draggable (split S).
+
+### Audio
+- Each segment has a volume (0–200%) and mute.
+- Quick option: "Audio from: main slot only / all mixed".
+- Mix with `amix=…:normalize=0`, then `alimiter` so it doesn't clip.
+- For a source with no audio, generate silence (`anullsrc` + `atrim`) so `concat` still works.
+
+### FFmpeg
+- **Inputs:** every segment is its own input: `-ss in -t dur -i file` (fast seek). The same file can appear as several inputs.
+- **Per segment:**
+  - video: `fps=<project fps, default 30>`, crop region, scale to slot size, `setsar=1`
+  - audio: `aresample=48000,aformat=channel_layouts=stereo`
+- **Per slot:** `concat=n=k:v=1:a=1`.
+- **Shorter slots:**
+  - freeze: `tpad=stop_mode=clone`
+  - black: `tpad=stop_mode=add`
+  - loop: `-stream_loop -1` on that input
+- **Composing:** place the slots on a background made from the main slot's stream (not `color=`), as in Phase 3. 2-band layouts may use `vstack`.
+- **Then the normal pipeline:** layers → frame → logo → text → captions. Captions use the mixed audio, or the audio of a slot the user chooses.
+- Put `-t <main duration>` on the output.
+
+Working example (two files, reaction on top 1080×864, gameplay below 1080×1056, gameplay at 30% volume):
+```
+ffmpeg -ss 10 -t 15 -i reaction.mp4 -ss 120 -t 15 -i gameplay.mp4 -filter_complex
+ "[0:v]fps=30,scale=1080:864:force_original_aspect_ratio=increase,crop=1080:864,setsar=1[top];
+  [1:v]fps=30,scale=1080:1056:force_original_aspect_ratio=increase,crop=1080:1056,setsar=1[bottom];
+  [top][bottom]vstack=inputs=2,format=yuv420p[v];
+  [0:a]volume=1.0[a0];[1:a]volume=0.3[a1];[a0][a1]amix=inputs=2:duration=shortest:normalize=0[a]"
+ -map "[v]" -map "[a]" -c:v libx264 -preset veryfast -crf 23 -c:a aac out.mp4
+```
+
+### Spec
+```json
+"layout": {
+  "id": "facecam_game", "split": 0.45,
+  "slots": {
+    "facecam": {"main": true, "on_end": "freeze",
+                "segments": [{"source_id": "A", "in": 10, "out": 25, "region": {"x":0,"y":0,"w":1,"h":1}, "volume": 1.0}]},
+    "game":    {"on_end": "freeze",
+                "segments": [{"source_id": "B", "in": 120, "out": 135, "region": {"x":0.2,"y":0,"w":0.6,"h":1}, "volume": 0.3}]}
+  }
+}
+```
+Old single-source specs must still work: every slot uses the one source with the top-level start/end.
+
+### Frame templates ("put my video in a frame like this reference")
+- **Save as template:** saves the layout id, split, slot settings (without the videos), layers/overlays, text layers, caption style and logo/frame.
+  - Texts become editable placeholders such as `{TITLE}`.
+  - Saved as JSON in `storage/templates/`, with a preview image.
+- **Templates gallery** in step 3, with built-in starters:
+  - **Reaction top / gameplay bottom:** split 0.45, captions on the line between the bands, a big bold gradient title near the bottom.
+  - **Gameplay + facecam bubble**
+  - **Three bands**
+  - **Podcast – 2 speakers stacked**
+  - **Before / After**
+- **Applying a template:** the user only drops videos into the slots and edits the placeholder texts.
+
+### Preview
+- One hidden `<video>` element per used segment, all synced to the main clock.
+  - On play/seek: `currentTime = segment.in + (t − segment start)`.
+  - Re-sync any video that drifts more than 0.15 s.
+  - Draw each video into its slot on the canvas.
+- Sound in the preview: the main slot only, or mix with Web Audio using the volumes.
+- Limit to 4 videos playing at once, for low-end PCs.
+
+### Tests
+- **Main test:** two fixtures with different sizes, frame rates (30 and 60) and lengths. Rendering `facecam_game` with A on top and B underneath must give:
+  - 1080×1920 output
+  - duration = the main slot's length
+  - audio present
+  - each band showing the right source (compare the average colour of each band with its source)
+- Freeze, loop and black each work for a shorter slot.
+- A source without audio works.
+- A slot with 2 segments plays them back to back (check the duration).
+- A template saved, loaded and rendered gives the same spec.
+
+---
+
 ## Phase 4 – Overlay packs
 
 - A library of ready-made overlays shown in the left panel. Clicking one adds it as an image layer (Phase 2).

@@ -15,6 +15,9 @@ API (new: upload once, export many times)
   POST /api/assets                      multipart "file" (logo / frame / image) -> {asset_id, …}
   GET  /api/assets/{id}                 the image
   POST /api/render                      RenderSpec JSON -> {id}   (see app/render/spec.py)
+  GET  /api/layouts                     layout definitions (slots, splits) – shared with the preview
+  POST /api/sources/{id}/detect-facecam {start?, end?} -> job; the job's "result" is
+                                        {found, box: {x, y, w, h}, confidence}
 
 API (old, still works)
   POST /api/clip                        multipart form -> {"id": "..."}
@@ -44,6 +47,7 @@ from .assets import AssetError, AssetStore
 from .assets import public as asset_public
 from .clipper import FORMATS, LOGO_POSITIONS, MAX_LAYERS, MODES, ClipError, Layer, parse_layers
 from .jobs import JobManager
+from .render.layout import DATA as LAYOUT_DATA
 from .render.spec import RenderSpec, explain
 from .sources import SourceError, SourceStore
 
@@ -138,6 +142,35 @@ def source_file(sid: str):
     """The uploaded video, for the player after a page reload. FileResponse supports Range requests."""
     path, _meta = sources.ready(sid)
     return FileResponse(path)
+
+
+class DetectRequest(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    start: Optional[Annotated[float, Field(ge=0)]] = None
+    end: Optional[Annotated[float, Field(ge=0)]] = None
+
+
+@app.post("/api/sources/{sid}/detect-facecam")
+async def source_detect_facecam(sid: str, request: Request):
+    """Find the webcam box (runs as a job, ~2-5 s). Poll /api/jobs/{id}; the answer is in "result"."""
+    from .detect.facecam import DetectError, detect_facecam   # OpenCV is only loaded when needed
+    body = await parse_json(request, DetectRequest)
+    path, meta = sources.ready(sid)
+    dur = meta["info"]["duration"]
+    start = min(body.start or 0.0, dur)
+    end = min(body.end if body.end is not None else dur, dur)
+    if end - start < 0.5:
+        start, end = 0.0, dur
+    job = jobs.submit_task(lambda: detect_facecam(str(path), start, end), (DetectError,))
+    return {"id": job.id}
+
+
+# ------------------------------------------------------------------ layouts
+
+@app.get("/api/layouts")
+def get_layouts():
+    """All layouts (slots, splits, colours). The preview uses the same file as the renderer."""
+    return LAYOUT_DATA
 
 
 # ------------------------------------------------------------------ assets

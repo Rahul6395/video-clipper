@@ -110,7 +110,7 @@
   <!-- ============ Step 3: Adjust ============ -->
   <section class="view s3 hidden" data-view="3">
     <div class="card" style="padding:12px">
-      <div class="card-h"><h2>Source</h2><span class="spacer"></span><span class="muted small">Hide areas are drawn here</span></div>
+      <div class="card-h"><h2>Source</h2><span class="spacer"></span><span class="muted small">Slot crops and hide areas are drawn here</span></div>
       <div id="stageSlot3"></div>
     </div>
 
@@ -136,12 +136,10 @@
       <div class="tab-panel" data-panel="framing">
         <div class="section">
           <div class="field"><span class="lbl">Size</span><div class="seg" id="fmtSeg"></div></div>
-          <div class="field" id="modeField"><span class="lbl">How to fill the frame</span><div class="seg" id="modeSeg"></div></div>
-          <div class="field" id="cropField">
-            <label class="lbl" for="cropPos">Crop position <span class="val" id="cropVal"></span></label>
-            <input id="cropPos" type="range" min="0" max="100" step="1">
-            <div class="hint">Slide to keep the important part in view.</div>
-          </div>
+          <div id="camBanner" class="notice info hidden" style="margin-bottom:12px" role="status"></div>
+          <div class="field"><span class="lbl">Layout</span><div class="lay-grid" id="layGrid"></div>
+            <div class="hint" id="layHint"></div></div>
+          <div id="layOpts"></div>
         </div>
         <div class="section">
           <h3>Logo</h3>

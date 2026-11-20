@@ -4,3 +4,4 @@ storage/
 *.mp4
 .pytest_cache/
 *.part
+models/
