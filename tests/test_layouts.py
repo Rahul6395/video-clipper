@@ -78,7 +78,7 @@ def test_bands_tile_the_canvas_without_gaps(lid, split):
 
 def test_split_is_clamped_and_defaults():
     lay = LAYOUTS["facecam_game"]
-    assert slot_rects(lay, 1080, 1920, LayoutOptions(id="facecam_game"))[0]["h"] == 768          # 0.4 default
+    assert slot_rects(lay, 1080, 1920, LayoutOptions(id="facecam_game"))[0]["h"] == 864          # 0.45 default (layouts.json)
     assert slot_rects(lay, 1080, 1920, LayoutOptions(id="facecam_game", split=0.9))[0]["h"] == 1152   # max 0.6
 
 

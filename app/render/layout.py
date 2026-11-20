@@ -10,6 +10,11 @@ filled by a REGION of the source (a box the user drags on the source player):
   fit slot   : the whole region is fitted inside the slot (blur_back / original)
   pip slot   : the facecam bubble in a corner, round or rounded via an alpha mask
 
+  swap         : the layout upside down (facecam band <-> game band). The split is always the FACECAM
+                 band height, so swapping only moves the bands, it never changes their sizes.
+  blur_overlap : if the GAME region also shows the small webcam (it overlaps the FACECAM region), that
+                 part is blurred INSIDE the game slot only. The facecam slot is not touched.
+
 The background is made FROM the source stream (blurred, or shrunk + painted black), never from a
 `color=` source, so frame rate and timing always match the video.
 The browser preview (static/js/layouts.js) uses the same rectangles.
@@ -24,6 +29,7 @@ from typing import Optional
 
 from .core import MATHS, ClipError, clamp, even
 from .graph import Graph
+from .layers import blur_radius
 
 DATA = json.loads((Path(__file__).with_name("layouts.json")).read_text(encoding="utf-8"))
 LAYOUTS: dict[str, dict] = {l["id"]: l for l in DATA["layouts"]}
@@ -40,6 +46,8 @@ class LayoutOptions:
     pip_corner: Optional[str] = None
     pip_size: Optional[float] = None        # bubble width, fraction of the output width
     pip_shape: Optional[str] = None         # circle | rounded | rect
+    swap: bool = False                      # bands upside down (only layouts with "swap": true)
+    blur_overlap: bool = False              # blur the webcam where it shows inside the game slot
 
 
 # ------------------------------------------------------------------ geometry
@@ -79,9 +87,12 @@ def slot_rects(lay: dict, W: int, H: int, o: LayoutOptions) -> list[dict]:
             rects.append({"name": s["name"], "kind": s["kind"], "x": x, "y": y, "w": pw, "h": ph,
                           "fit": False, "pip": shape})
             continue
-        x0, y0 = even(_v(s["x"], S) * W), even(_v(s["y"], S) * H)
+        fy0, fy1 = _v(s["y"], S), _v(s["y"], S) + _v(s["h"], S)
+        if o.swap and lay.get("swap"):      # upside down: the band at the top goes to the bottom
+            fy0, fy1 = 1 - fy1, 1 - fy0
+        x0, y0 = even(_v(s["x"], S) * W), even(fy0 * H)
         x1 = even((_v(s["x"], S) + _v(s["w"], S)) * W)
-        y1 = even((_v(s["y"], S) + _v(s["h"], S)) * H)
+        y1 = even(fy1 * H)
         x1, y1 = min(x1, W), min(y1, H)
         rects.append({"name": s["name"], "kind": s["kind"], "x": x0, "y": y0,
                       "w": max(2, x1 - x0), "h": max(2, y1 - y0), "fit": bool(s.get("fit")), "pip": None})
@@ -108,6 +119,40 @@ def region_px(region: tuple[float, float, float, float], iw: int, ih: int) -> tu
     w = max(2, min(even(rw * iw), even(iw - x)))
     h = max(2, min(even(rh * ih), even(ih - y)))
     return x, y, w, h
+
+
+def overlap_px(game: tuple[int, int, int, int], cam: tuple[int, int, int, int]) -> Optional[tuple[int, int, int, int]]:
+    """
+    The part of the FACECAM region that is also inside the GAME region, in source pixels, as
+    x, y, w, h RELATIVE to the game region's top-left corner (even numbers). None = no real overlap.
+    """
+    gx, gy, gw, gh = game
+    cx, cy, cw, ch = cam
+    x0, y0 = max(gx, cx), max(gy, cy)
+    x1, y1 = min(gx + gw, cx + cw), min(gy + gh, cy + ch)
+    x0, y0 = even(x0 - gx), even(y0 - gy)
+    x1, y1 = min(even(x1 - gx + 1), gw), min(even(y1 - gy + 1), gh)   # round the far edge up (cover it all)
+    if x1 - x0 < 8 or y1 - y0 < 8:      # too small to matter (and boxblur needs some room)
+        return None
+    return x0, y0, x1 - x0, y1 - y0
+
+
+def overlap_regions(lay: dict, rects: list[dict], o: LayoutOptions, iw: int, ih: int) -> dict[str, tuple]:
+    """game slot name -> its overlap box with the facecam region (only when blur_overlap is on)."""
+    if not o.blur_overlap:
+        return {}
+    cams = [r for r in rects if r["kind"] == "facecam"]
+    if not cams:
+        return {}
+    cam = region_px(o.regions.get(cams[0]["name"]) or default_region(cams[0], iw, ih), iw, ih)
+    out = {}
+    for r in rects:
+        if r["kind"] == "game":
+            game = region_px(o.regions.get(r["name"]) or default_region(r, iw, ih), iw, ih)
+            ov = overlap_px(game, cam)
+            if ov:
+                out[r["name"]] = ov
+    return out
 
 
 def fit_rect(cw: int, ch: int, rect: dict) -> tuple[int, int, int, int]:
@@ -151,6 +196,7 @@ def layout_filters(g: Graph, src: str, o: LayoutOptions, iw: int, ih: int, W: in
     if not lay:
         raise ClipError(f"Unknown layout '{o.id}'")
     rects = slot_rects(lay, W, H, o)
+    overlaps = overlap_regions(lay, rects, o, iw, ih)
     first = rects[0]
     # if the first slot fills the whole canvas, it IS the background (saves work)
     covers = not first["fit"] and not first["pip"] and (first["x"], first["y"], first["w"], first["h"]) == (0, 0, W, H)
@@ -175,15 +221,28 @@ def layout_filters(g: Graph, src: str, o: LayoutOptions, iw: int, ih: int, W: in
     for i, r in enumerate(rects):
         reg = o.regions.get(r["name"]) or default_region(r, iw, ih)
         cx, cy, cw, ch = region_px(reg, iw, ih)
+        slot_in = outs[i]
+        if r["name"] in overlaps:
+            # blur the webcam inside THIS slot only: crop the game region, cut the overlap out of it,
+            # blur it, put it back at the same place. Then scale as usual. Other slots get their own
+            # copy of the source (split above), so the facecam band stays sharp.
+            ox, oy, ow, oh = overlaps[r["name"]]
+            lr, cr = blur_radius(ow, oh)
+            g.add(slot_in, f"crop={cw}:{ch}:{cx}:{cy},split=2", out=[f"ob{i}m", f"ob{i}c"])
+            g.add(f"ob{i}c", f"crop={ow}:{oh}:{ox}:{oy},boxblur={lr}:2:{cr}:2", out=f"ob{i}b")
+            slot_in = g.add([f"ob{i}m", f"ob{i}b"], f"overlay={ox}:{oy}", out=f"ob{i}")
+            crop = ""                         # already cropped
+        else:
+            crop = f"crop={cw}:{ch}:{cx}:{cy},"
         if r["fit"]:
             fx, fy, fw, fh = fit_rect(cw, ch, r)
-            chain = f"crop={cw}:{ch}:{cx}:{cy},scale={fw}:{fh},setsar=1"
+            chain = f"{crop}scale={fw}:{fh},setsar=1"
             px, py = fx, fy
         else:
-            chain = (f"crop={cw}:{ch}:{cx}:{cy},scale={r['w']}:{r['h']}:force_original_aspect_ratio=increase,"
+            chain = (f"{crop}scale={r['w']}:{r['h']}:force_original_aspect_ratio=increase,"
                      f"crop={r['w']}:{r['h']},setsar=1")
             px, py = r["x"], r["y"]
-        lbl = g.add(outs[i], chain, out=f"slot{i}")
+        lbl = g.add(slot_in, chain, out=f"slot{i}")
         if r["pip"] in ("circle", "rounded") and r["name"] in mask_inputs:
             g.add(f"{mask_inputs[r['name']]}:v", f"format=gray,scale={r['w']}:{r['h']}", out=f"mask{i}")
             lbl = g.add([lbl, f"mask{i}"], "alphamerge", out=f"slotm{i}")

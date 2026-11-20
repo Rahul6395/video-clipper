@@ -6,6 +6,7 @@ so `from app.clipper import make_clip, ClipOptions, ...` keeps working, and it h
 
     python -m app.clipper input.mp4 out.mp4 --start 5 --end 20 --format portrait --mode blur --logo logo.png
     python -m app.clipper input.mp4 out.mp4 --start 5 --end 20 --layers layers.json --quality draft
+    python -m app.clipper stream.mp4 out.mp4 --start 5 --end 20 --layout facecam_top --split 0.45         --facecam-box 0,0.46,0.23,0.24 --game-box 0.25,0,0.75,1 --divider-px 6 --blur-overlap
 """
 
 from __future__ import annotations
@@ -39,6 +40,25 @@ def load_layers_file(path: str) -> list[Layer]:
     return parse_layers(data, images)
 
 
+def cli_layout(a):
+    """The CLI's split-layout flags -> LayoutOptions (None = the old --mode reframe)."""
+    from .render.spec import LayoutSpec, explain, simple_layout
+    from pydantic import ValidationError
+    try:
+        d = simple_layout(a.layout, a.split, a.facecam_box, a.game_box, None, a.divider_color, a.divider_px,
+                          a.blur_overlap)
+    except ValueError as e:
+        raise ClipError(str(e))
+    if d is None:
+        return None
+    if a.format != "portrait":
+        raise ClipError(f"--layout {a.layout} needs --format portrait")
+    try:
+        return LayoutSpec.model_validate_json(json.dumps(d)).to_options()
+    except ValidationError as e:
+        raise ClipError(explain(e))
+
+
 # ---------------------------------------------------------------------------- CLI
 
 if __name__ == "__main__":
@@ -61,6 +81,14 @@ if __name__ == "__main__":
     ap.add_argument("--quality", default="medium", choices=list(QUALITY),
                     help="draft = fast + max 720p, medium, high")
     ap.add_argument("--layers", help="JSON file with a list of layers (hide areas, shapes, images)")
+    # split layout: facecam + game cut from the same video (portrait only)
+    ap.add_argument("--layout", default="full", choices=["full", "facecam_top", "facecam_bottom"])
+    ap.add_argument("--split", type=float, help="facecam band height, 0.25-0.60 of the output")
+    ap.add_argument("--facecam-box", help="webcam on the source: x,y,w,h as fractions 0-1")
+    ap.add_argument("--game-box", help="game on the source: x,y,w,h as fractions 0-1")
+    ap.add_argument("--divider-px", type=float, help="line between the bands, 0-12 px (0 = no line)")
+    ap.add_argument("--divider-color", help="#RRGGBB (default white)")
+    ap.add_argument("--blur-overlap", action="store_true", help="blur the small webcam inside the game band")
     ap.add_argument("--print-cmd", action="store_true",
                     help="only print the ffmpeg command (layer PNGs are written next to the output)")
     a = ap.parse_args()
@@ -68,10 +96,11 @@ if __name__ == "__main__":
     try:
         q = QUALITY[a.quality]
         layers = load_layers_file(a.layers) if a.layers else []
+        layout = cli_layout(a)
         opts = ClipOptions(start=a.start, end=a.end, format=a.format, mode=a.mode, crop_pos=a.crop_pos,
                            logo_path=a.logo, logo_pos=a.logo_pos, logo_size=a.logo_size,
                            logo_opacity=a.logo_opacity, frame_path=a.frame, mute=a.mute, layers=layers,
-                           crf=q["crf"], preset=q["preset"], max_short_side=q["max_short_side"])
+                           crf=q["crf"], preset=q["preset"], max_short_side=q["max_short_side"], layout=layout)
         if a.print_cmd:
             import shlex
             cmd, _ = build_command(a.input, a.output, opts, probe(a.input))

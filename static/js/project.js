@@ -34,11 +34,12 @@ export function newProject(source, duration) {
 }
 
 /** A layout as kept in the project. regions: slot -> {x, y, w, h} on the source (missing = centred crop). */
+// Defaults come from layouts.json (/api/layouts), the same file the server uses.
 export function newLayout(id = 'full') {
-  const dv = LAYOUT_DATA.divider;
-  return { id, split: null, regions: {}, background: null,
-           divider: { on: false, color: dv.default_color, width: dv.default_width },
-           pip: { corner: 'bottom-right', size: 0.32, shape: 'circle' } };
+  const dv = LAYOUT_DATA.divider, pip = LAYOUTS.facecam_pip.pip;
+  return { id, split: null, regions: {}, background: null, swap: false, blurOverlap: false,
+           divider: { on: dv.default_on, color: dv.default_color, width: dv.default_width },
+           pip: { corner: pip.corner, size: pip.size, shape: pip.shape } };
 }
 
 export function framingDefaults(p) {
@@ -48,6 +49,9 @@ export function framingDefaults(p) {
   p.layout = newLayout();
   p.frame = null; p.logo = null; p.mute = false;
 }
+
+/** Does the layout have a facecam slot AND a game slot? (needed for the overlap blur) */
+export const hasCamAndGame = (lay) => lay.slots.some((s) => s.kind === 'facecam') && lay.slots.some((s) => s.kind === 'game');
 
 /** The "layout" part of the RenderSpec. */
 function layoutSpec(L) {
@@ -66,6 +70,8 @@ function layoutSpec(L) {
     divider: L.divider?.on && L.divider.width > 0 ? { color: L.divider.color, width: +(+L.divider.width).toFixed(2) } : null,
     background: lay.backgrounds && L.background ? L.background : null,
     pip: lay.pip ? { corner: L.pip.corner, size: r4(L.pip.size), shape: L.pip.shape } : null,
+    swap: !!(lay.swap && L.swap),
+    blur_overlap: !!(L.blurOverlap && hasCamAndGame(lay)),
   };
 }
 

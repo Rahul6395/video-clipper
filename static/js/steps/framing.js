@@ -5,9 +5,10 @@
 import { api } from '../api.js';
 import { Boxes } from '../boxes.js';
 import {
-  LAYOUTS, LAYOUT_DATA, dividerYs, fracAspect, layoutFromReframe, lockRegion, regionOf, slotLabel, slotRects, splitOf,
+  LAYOUTS, LAYOUT_DATA, dividerYs, fracAspect, layoutFromReframe, lockRegion, overlaps, regionOf, slotLabel, slotRects,
+  splitOf,
 } from '../layouts.js';
-import { CFG, newLayout } from '../project.js';
+import { CFG, hasCamAndGame, newLayout } from '../project.js';
 import { outSize } from '../preview.js';
 import { $, buildSeg, clamp, setSeg, setVal, toast } from '../ui.js';
 
@@ -61,7 +62,7 @@ function setLayout(id) {
   if (lay.facecam && app.project.noFacecam) return toast('Facecam layouts are off – you said there is no camera.', 'warn');
   app.store.set((p) => {
     const old = p.layout;
-    p.layout = { ...newLayout(id), divider: old.divider, pip: old.pip };
+    p.layout = { ...newLayout(id), divider: old.divider, pip: old.pip, swap: !!old.swap, blurOverlap: !!old.blurOverlap };
     // keep the facecam / game crops the user already set up
     for (const s of lay.slots) if (old.regions[s.name] && !s.fit) p.layout.regions[s.name] = old.regions[s.name];
     if (lay.facecam && app.session.facecam?.state === 'found' && !p.layout.regions.facecam) {
@@ -96,14 +97,23 @@ export function onKey(e) {
   const name = app.session.selRegion;
   if (name === null) return false;
   if (e.key === 'Escape') { selectRegion(null); return true; }
-  const step = e.shiftKey ? 0.05 : 0.01;
+  const step = e.shiftKey ? 0.02 : 0.005;        // 0.5 % of the video, Shift = 2 %
   const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
-  if (!d) return false;
+  const grow = { '+': 1, '=': 1, '-': -1, _: -1 }[e.key];          // + / - resize (= and _ : same keys without Shift)
+  if (!d && !grow) return false;
   e.preventDefault();
   const r = rects().find((x) => x.name === name); if (!r) return false;
   const i = info(), cur = regionOf(L(), r, i.width, i.height);
   app.store.set((p) => {
-    p.layout.regions[name] = { ...cur, x: clamp(cur.x + d[0], 0, 1 - cur.w), y: clamp(cur.y + d[1], 0, 1 - cur.h) };
+    if (d) {
+      p.layout.regions[name] = { ...cur, x: clamp(cur.x + d[0], 0, 1 - cur.w), y: clamp(cur.y + d[1], 0, 1 - cur.h) };
+      return;
+    }
+    // bigger / smaller around the centre; lockRegion keeps the slot's shape and the box inside the video
+    const k = 1 + grow * step * 4, w = clamp(cur.w * k, 0.03, 1), h = cur.h * (w / cur.w);
+    const box = { x: cur.x + (cur.w - w) / 2, y: cur.y + (cur.h - h) / 2, w, h };
+    p.layout.regions[name] = r.fit ? { ...box, x: clamp(box.x, 0, 1 - w), y: clamp(box.y, 0, 1 - Math.min(h, 1)), h: Math.min(h, 1) }
+                                   : lockRegion(box, r, i.width, i.height);
   }, { key: `rnudge:${name}` });
   return true;
 }
@@ -112,8 +122,9 @@ export function onKey(e) {
 function dragSplit(e, handle) {
   e.preventDefault(); e.stopPropagation();
   const lay = LAYOUTS[L().id], ov = $('#pvOv').getBoundingClientRect();
-  // is the boundary at S (facecam on top) or at 1-S (facecam at the bottom)?
-  const inverted = lay.slots.some((s) => s.y === '1-S');
+  // the split is the FACECAM band height: is that band at the top or at the bottom (preset or swap)?
+  const cam = rects().find((r) => r.kind === 'facecam');
+  const inverted = !!cam && cam.y > 0;
   const gesture = `split:${Date.now()}`;
   handle.setPointerCapture(e.pointerId);
   const move = (ev) => {
@@ -240,9 +251,13 @@ function renderOptions() {
   if (sig !== optsSig) {
     optsSig = sig;
     let h = '';
-    if (lay.split) h += `<div class="field"><label class="lbl">Split <span class="val" id="loSplitV"></span></label>
-      <input id="loSplit" type="range" min="${lay.split.min * 100}" max="${lay.split.max * 100}" step="1">
+    if (lay.split) h += `<div class="field"><label class="lbl">Facecam band <span class="val" id="loSplitV"></span></label>
+      <div class="row"><input id="loSplit" type="range" min="${lay.split.min * 100}" max="${lay.split.max * 100}" step="1" style="flex:1">
+      ${lay.swap ? '<button class="btn sm" id="loSwap" title="Facecam band and game band change places">⇅ Swap</button>' : ''}</div>
       <div class="hint">Or drag the line on the preview.</div></div>`;
+    if (hasCamAndGame(lay)) h += `<div class="field"><div class="notice warn hidden" id="loOverlap">
+      The GAME box also shows the small webcam, so it will be in the video twice.</div>
+      <label class="check"><input id="loBlurOv" type="checkbox"> Blur the small webcam inside the game band</label></div>`;
     if (lay.backgrounds) h += `<div class="field"><span class="lbl">Background</span><div class="seg" id="loBg"></div></div>`;
     if (lay.pip) h += `<div class="field"><span class="lbl">Bubble corner</span><div class="seg" id="loCorner"></div></div>
       <div class="field grid2"><div><span class="lbl">Shape</span><select id="loShape">
@@ -257,6 +272,9 @@ function renderOptions() {
 
     const set = (fn, key) => app.store.set((x) => { fn(x); relock(x); }, { key });
     $('#loSplit')?.addEventListener('input', (e) => set((x) => { x.layout.split = e.target.value / 100; }, 'losplit'));
+    // swap: only the band order changes; the split (facecam band height) and both crops stay
+    $('#loSwap')?.addEventListener('click', () => set((x) => { x.layout.swap = !x.layout.swap; }));
+    $('#loBlurOv')?.addEventListener('change', (e) => set((x) => { x.layout.blurOverlap = e.target.checked; }));
     if (lay.backgrounds) buildSeg($('#loBg'), 'lobg', { blur: 'Blurred', black: 'Black' }, (v) => set((x) => { x.layout.background = v; }));
     if (lay.pip) {
       buildSeg($('#loCorner'), 'locorner', { 'top-left': '↖', 'top-right': '↗', 'bottom-left': '↙', 'bottom-right': '↘' },
@@ -278,6 +296,12 @@ function renderOptions() {
     setVal($('#loSize'), Math.round(Lx.pip.size * 100)); $('#loSizeV').textContent = `${Math.round(Lx.pip.size * 100)}%`;
   }
   const dv = $('#loDiv'); if (dv) dv.checked = Lx.divider.on;
+  $('#loSwap')?.classList.toggle('on', !!Lx.swap);
+  if (hasCamAndGame(lay)) {
+    const i = info(), hit = i.width ? Object.keys(overlaps(Lx, rs, i.width, i.height)).length > 0 : false;
+    $('#loOverlap').classList.toggle('hidden', !hit || !!Lx.blurOverlap);
+    $('#loBlurOv').checked = !!Lx.blurOverlap;
+  }
   setVal($('#loDivC'), Lx.divider.color); setVal($('#loDivW'), Lx.divider.width);
 
   // one row per slot

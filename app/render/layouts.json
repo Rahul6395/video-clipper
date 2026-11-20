@@ -1,5 +1,5 @@
 {
-  "_comment": "Layouts: a background + slots. A slot is a box on the OUTPUT canvas (fractions 0-1) that is filled (cover-crop) by a region of the source. 'S' = the split (draggable), '1-S' = 1 minus the split. fit=true: the region is fitted inside the slot (not cropped). Served at GET /api/layouts; the Python renderer and the browser preview both read this file.",
+  "_comment": "Layouts: a background + slots. A slot is a box on the OUTPUT canvas (fractions 0-1) that is filled (cover-crop) by a region of the source. 'S' = the split (draggable, always the FACECAM band height), '1-S' = 1 minus the split. swap=true: the layout can be flipped upside down (the bands change places, their sizes stay). fit=true: the region is fitted inside the slot (not cropped). Served at GET /api/layouts; the Python renderer and the browser preview both read this file.",
   "kinds": {
     "facecam": {"label": "FACECAM", "color": "#ff4d6d"},
     "game": {"label": "GAME", "color": "#2ecc71"},
@@ -12,8 +12,8 @@
       "background": "black"
     },
     {
-      "id": "facecam_game", "name": "Facecam + game", "formats": ["portrait"], "facecam": true,
-      "split": {"default": 0.4, "min": 0.25, "max": 0.6},
+      "id": "facecam_game", "name": "Facecam + game", "formats": ["portrait"], "facecam": true, "swap": true,
+      "split": {"default": 0.45, "min": 0.25, "max": 0.6},
       "slots": [
         {"name": "facecam", "kind": "facecam", "x": 0, "y": 0, "w": 1, "h": "S"},
         {"name": "game", "kind": "game", "x": 0, "y": "S", "w": 1, "h": "1-S"}
@@ -21,7 +21,7 @@
       "background": "black"
     },
     {
-      "id": "big_facecam", "name": "Big facecam", "formats": ["portrait"], "facecam": true,
+      "id": "big_facecam", "name": "Big facecam", "formats": ["portrait"], "facecam": true, "swap": true,
       "split": {"default": 0.6, "min": 0.4, "max": 0.75},
       "slots": [
         {"name": "game", "kind": "game", "x": 0, "y": 0, "w": 1, "h": "1-S"},
@@ -65,7 +65,7 @@
               "shapes": ["circle", "rounded", "rect"], "size_min": 0.15, "size_max": 0.5}
     }
   ],
-  "divider": {"width_max": 12, "default_color": "#ffffff", "default_width": 4},
+  "divider": {"width_max": 12, "default_color": "#ffffff", "default_width": 6, "default_on": true},
   "pip_aspect": {"circle": 1, "rounded": 1.3333, "rect": 1.3333},
   "pip_rounded_radius": 0.25
 }

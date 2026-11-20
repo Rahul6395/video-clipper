@@ -336,3 +336,4 @@ textarea.txt:focus { border-color: var(--accent2); outline: none }
 .cap-btns { display: flex; gap: 2px }
 .cap-btns .btn { padding: 2px 6px }
 .lowc { text-decoration: underline wavy var(--accent2); text-underline-offset: 3px }
+.btn.on { border-color: var(--accent); background: var(--accent-soft) }   /* a toggled button (⇅ Swap) */

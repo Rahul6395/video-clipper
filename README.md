@@ -96,20 +96,31 @@ docker run -p 8000:8000 -v clipper-storage:/app/storage video-clipper
 
 Pick a layout card (red = facecam, green = game). Each slot is filled by a **region of your video**:
 drag the coloured boxes on the source player (label = move, corner = size). A box keeps the shape of
-its slot, so nothing is ever stretched. Arrow keys move the selected box (`Shift` = bigger steps).
+its slot, so nothing is ever stretched. Click a box to select it: arrow keys move it by 0.5 %
+(`Shift` = 2 %), `+` / `-` make it bigger / smaller. "Reset crop" puts a box back to its default.
 
 | Layout | 9:16 | 1:1 / 16:9 |
 |---|---|---|
 | Full-screen game | ✓ | ✓ |
-| Facecam + game (split 25–60 %, drag the line on the preview) | ✓ | |
-| Big facecam (split 40–75 %) | ✓ | |
+| Facecam + game (facecam band 25–60 %, default 45 %; drag the line on the preview; ⇅ Swap) | ✓ | |
+| Big facecam (facecam band 40–75 %; ⇅ Swap) | ✓ | |
 | Whole game, blurred back | ✓ | ✓ |
 | Original format (black bars) | ✓ | ✓ |
 | Three bands | ✓ | |
 | Square game (blurred or black around it) | ✓ | |
 | Facecam bubble (corner, size, circle / rounded / rectangle) | ✓ | ✓ |
 
-Optional line between bands (colour, 0–12 px). Changing the size keeps your layout if it exists there.
+Line between the bands: on by default, white, 6 px (colour, 0–12 px). Changing the size keeps your
+layout if it exists there. All layout defaults live in `app/render/layouts.json` (the server and the
+preview both read it).
+
+**⇅ Swap** flips the bands: facecam on top + game below ↔ game on top + facecam below. The split is
+always the **facecam band height**, so swapping never changes the sizes, only the order.
+
+**Webcam twice?** Stream recordings have the small webcam inside the game picture. If the GAME box
+also covers the FACECAM box, a warning appears. Tick **"Blur the small webcam inside the game band"**:
+the overlap (worked out in source pixels) is blurred in the game band only – the facecam band stays
+sharp. The preview shows the same blur.
 
 **Facecam detection** runs by itself when the upload is finished: "A camera was found … Is it your
 facecam?" – **Confirm** (switches to Facecam + game with the webcam in the top band), **Adjust**
@@ -304,12 +315,15 @@ the client sends the lines already wrapped; times are source seconds; emoji are 
 "layout": {"id": "facecam_game", "split": 0.4,
            "slots": {"facecam": {"segments": [{"region": {"x": 0.77, "y": 0.59, "w": 0.2, "h": 0.25}}]},
                      "game":    {"segments": [{"region": {"x": 0.2, "y": 0, "w": 0.53, "h": 1}}]}},
-           "divider": {"color": "#ffffff", "width": 4}, "background": null, "pip": null}
+           "divider": {"color": "#ffffff", "width": 6}, "background": null, "pip": null,
+           "swap": false, "blur_overlap": false}
 ```
 
 `id` from `/api/layouts` (it must exist for the output format) · `split` within the layout's range ·
 a slot without a region gets a centred crop · `background` `blur`/`black` (Square game) ·
-`pip` `{corner, size 0.15–0.5, shape circle|rounded|rect}` (Facecam bubble). Each slot has one
+`pip` `{corner, size 0.15–0.5, shape circle|rounded|rect}` (Facecam bubble) · `swap` true = bands
+upside down (Facecam + game, Big facecam; `split` is still the facecam band) · `blur_overlap` true =
+blur the webcam where it shows inside the game slot. `divider` null = no line. Each slot has one
 `segment` for now; Phase 3b adds other videos, in/out points and several segments per slot.
 
 **Texts** (`"texts": [...]`, max 15, drawn above everything, in list order):
@@ -345,6 +359,22 @@ curl -F video=@input.mp4 -F start=5 -F end=20 -F format=portrait -F mode=blur \
               {"type":"image","image":"layer_image_0","x":0.70,"y":0.05,"w":0.25,"h":0.10,"opacity":1}]' \
   http://localhost:8000/api/clip
 ```
+
+Split layout from the same video (portrait only). Leave these fields out and nothing changes:
+
+| Field | Values |
+|---|---|
+| `layout` | `full` (default, uses `mode`) · `facecam_top` · `facecam_bottom` |
+| `split` | facecam band height 0.25–0.60 (default 0.45) |
+| `facecam_box`, `game_box` | JSON `{"x":…,"y":…,"w":…,"h":…}`, fractions 0–1 of the source (missing = centred crop) |
+| `divider` / `divider_color` / `divider_px` | `on`\|`off` (default on) · `#RRGGBB` (white) · 0–12 (6) |
+| `blur_overlap` | `true` = blur the small webcam inside the game band |
+
+```bash
+curl -F video=@stream.mp4 -F start=5 -F end=20 -F format=portrait   -F layout=facecam_top -F split=0.45   -F 'facecam_box={"x":0,"y":0.46,"w":0.23,"h":0.24}'   -F 'game_box={"x":0.25,"y":0,"w":0.575,"h":1}'   -F divider_px=6 -F blur_overlap=true   http://localhost:8000/api/clip
+```
+
+Bad values get a 400 with a clear message (e.g. `split must be between 0.25 and 0.6`).
 
 ## Settings (environment variables)
 
@@ -383,6 +413,14 @@ Remove `--print-cmd` to render. With layers from a JSON file (same format as abo
 ```bash
 python -m app.clipper input.mp4 out.mp4 --start 5 --end 20 --format portrait --layers layers.json
 ```
+
+Split layout (facecam + game from the same video). `--layout facecam_bottom` puts the game on top:
+
+```bash
+python -m app.clipper stream.mp4 out.mp4 --start 5 --end 20 --layout facecam_top --split 0.45        --facecam-box 0,0.46,0.23,0.24 --game-box 0.25,0,0.575,1 --divider-px 6 --blur-overlap
+```
+
+Also `--divider-color "#ff3d6e"`. Boxes are `x,y,w,h` fractions of the source.
 
 `samples/` has a test logo and a 1080×1920 frame.
 

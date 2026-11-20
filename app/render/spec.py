@@ -16,6 +16,8 @@ Example:
 
 from __future__ import annotations
 
+import json
+import re
 from typing import Annotated, Callable, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, field_validator, model_validator
@@ -338,15 +340,20 @@ class Slot(Strict):
     segments: Annotated[list[Segment], Field(min_length=1, max_length=1)]
 
 
+# defaults come from layouts.json (the one place for layout defaults; the browser reads it too)
+_DIV = LAYOUT_DATA["divider"]
+_PIP = LAYOUTS["facecam_pip"]["pip"]
+
+
 class Divider(Strict):
-    color: Color = "#ffffff"
-    width: Annotated[float, Field(ge=0, le=LAYOUT_DATA["divider"]["width_max"])] = 4
+    color: Color = _DIV["default_color"]
+    width: Annotated[float, Field(ge=0, le=_DIV["width_max"])] = _DIV["default_width"]
 
 
 class Pip(Strict):
-    corner: Literal["top-left", "top-right", "bottom-left", "bottom-right"] = "bottom-right"
-    size: Annotated[float, Field(ge=0.15, le=0.5)] = 0.32
-    shape: Literal["circle", "rounded", "rect"] = "circle"
+    corner: Literal["top-left", "top-right", "bottom-left", "bottom-right"] = _PIP["corner"]
+    size: Annotated[float, Field(ge=_PIP["size_min"], le=_PIP["size_max"])] = _PIP["size"]
+    shape: Literal["circle", "rounded", "rect"] = _PIP["shape"]
 
 
 class LayoutSpec(Strict):
@@ -356,6 +363,8 @@ class LayoutSpec(Strict):
     divider: Optional[Divider] = None
     background: Optional[Literal["blur", "black"]] = None
     pip: Optional[Pip] = None
+    swap: bool = False            # bands upside down (facecam <-> game); the split keeps its meaning
+    blur_overlap: bool = False    # blur the small webcam where it shows inside the game slot
 
     @model_validator(mode="after")
     def _check(self):
@@ -376,6 +385,12 @@ class LayoutSpec(Strict):
             raise ValueError(f"layout '{self.id}' has no background choice")
         if self.pip and "pip" not in lay:
             raise ValueError(f"layout '{self.id}' has no facecam bubble")
+        if self.swap and not lay.get("swap"):
+            raise ValueError(f"layout '{self.id}' can't be swapped (only: "
+                             f"{', '.join(l['id'] for l in LAYOUT_DATA['layouts'] if l.get('swap'))})")
+        kinds = {s["kind"] for s in lay["slots"]}
+        if self.blur_overlap and not {"facecam", "game"} <= kinds:
+            raise ValueError(f"blur_overlap needs a layout with a facecam and a game slot ('{self.id}' has none)")
         return self
 
     def to_options(self) -> LayoutOptions:
@@ -390,7 +405,72 @@ class LayoutSpec(Strict):
             divider_width=self.divider.width if self.divider else 0, background=self.background,
             pip_corner=self.pip.corner if self.pip else None, pip_size=self.pip.size if self.pip else None,
             pip_shape=self.pip.shape if self.pip else None,
+            swap=self.swap, blur_overlap=self.blur_overlap,
         )
+
+
+# ------------------------------------------------------------------ the simple split-layout options
+# The old form API (POST /api/clip) and the CLI describe a split layout with a few flat fields.
+# They become a normal LayoutSpec here, so all three ways render with the same code.
+
+SIMPLE_LAYOUTS = {"full": None, "facecam_top": ("facecam_game", False), "facecam_bottom": ("facecam_game", True)}
+
+
+def parse_box(name: str, value) -> Optional[dict]:
+    """A box as JSON '{"x":..,"y":..,"w":..,"h":..}', 'x,y,w,h' or a dict -> checked dict (fractions 0-1)."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, str):
+        text = value.strip()
+        try:
+            value = json.loads(text) if text.startswith("{") else dict(zip("xywh", (float(v) for v in text.split(","))))
+        except ValueError:
+            raise ValueError(f"{name} must be JSON like {{\"x\":0,\"y\":0.46,\"w\":0.23,\"h\":0.24}} or 'x,y,w,h'")
+    if not isinstance(value, dict) or set(value) != {"x", "y", "w", "h"}:
+        raise ValueError(f"{name} needs exactly x, y, w and h (fractions 0-1 of the video)")
+    try:
+        r = Region.model_validate({k: float(v) if isinstance(v, int) and not isinstance(v, bool) else v
+                                   for k, v in value.items()})
+    except ValidationError as e:
+        raise ValueError(f"{name}: {explain(e)}")
+    return {"x": r.x, "y": r.y, "w": r.w, "h": r.h}
+
+
+def simple_layout(layout: str = "full", split: Optional[float] = None, facecam_box=None, game_box=None,
+                  divider: Optional[bool] = None, divider_color: Optional[str] = None,
+                  divider_px: Optional[float] = None, blur_overlap: bool = False) -> Optional[dict]:
+    """
+    The flat options -> the "layout" part of a RenderSpec (a dict), or None for "full" (the old
+    format + mode reframe, exactly as before). Raises ValueError with a message for the user.
+      layout        full | facecam_top | facecam_bottom (= facecam_game with swap)
+      split         the FACECAM band height, 0.25-0.60 of the output (default from layouts.json)
+      divider       line between the bands on/off (default: layouts.json), colour #RRGGBB, 0-12 px
+    """
+    if layout not in SIMPLE_LAYOUTS:
+        raise ValueError(f"layout must be one of: {', '.join(SIMPLE_LAYOUTS)}")
+    fc, gm = parse_box("facecam_box", facecam_box), parse_box("game_box", game_box)
+    if SIMPLE_LAYOUTS[layout] is None:
+        used = [n for n, v in (("split", split), ("facecam_box", fc), ("game_box", gm), ("divider", divider),
+                               ("divider_color", divider_color), ("divider_px", divider_px)) if v is not None]
+        if blur_overlap:
+            used.append("blur_overlap")
+        if used:
+            raise ValueError(f"{', '.join(used)} only work with layout=facecam_top or facecam_bottom")
+        return None
+    lid, swap = SIMPLE_LAYOUTS[layout]
+    sp = LAYOUTS[lid]["split"]
+    if split is not None and not sp["min"] <= split <= sp["max"]:
+        raise ValueError(f"split must be between {sp['min']} and {sp['max']} (the facecam band height)")
+    if divider_px is not None and not 0 <= divider_px <= _DIV["width_max"]:
+        raise ValueError(f"divider_px must be between 0 and {_DIV['width_max']}")
+    if divider_color is not None:
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", divider_color):
+            raise ValueError("divider_color must look like #RRGGBB")
+    on = _DIV["default_on"] if divider is None else divider
+    width = _DIV["default_width"] if divider_px is None else divider_px
+    slots = {name: {"segments": [{"region": box}]} for name, box in (("facecam", fc), ("game", gm)) if box}
+    return {"id": lid, "split": split, "swap": swap, "blur_overlap": bool(blur_overlap), "slots": slots,
+            "divider": {"color": divider_color or _DIV["default_color"], "width": width} if on and width > 0 else None}
 
 
 class RenderSpec(Strict):

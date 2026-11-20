@@ -2,7 +2,8 @@
 // maths as app/render/layout.py, so the preview shows exactly what the export will be.
 //
 // project.layout = {id, split, regions: {slot: {x, y, w, h}}, divider: {on, color, width},
-//                   background, pip: {corner, size, shape}}
+//                   background, pip: {corner, size, shape}, swap, blurOverlap}
+// split = the FACECAM band height. swap = the bands upside down (sizes stay the same).
 // A region is a box on the SOURCE (fractions 0-1). Missing region = a centred cover crop.
 
 export let LAYOUT_DATA = null;
@@ -38,8 +39,10 @@ export function slotRects(L, W, H) {
       return { name: s.name, kind: s.kind, x: p.corner.includes('left') ? m : W - pw - m,
                y: p.corner.includes('top') ? m : H - ph - m, w: pw, h: ph, fit: false, pip: p.shape };
     }
-    const x0 = even(val(s.x, S) * W), y0 = even(val(s.y, S) * H);
-    const x1 = Math.min(even((val(s.x, S) + val(s.w, S)) * W), W), y1 = Math.min(even((val(s.y, S) + val(s.h, S)) * H), H);
+    let fy0 = val(s.y, S), fy1 = val(s.y, S) + val(s.h, S);
+    if (L.swap && lay.swap) [fy0, fy1] = [1 - fy1, 1 - fy0];      // upside down
+    const x0 = even(val(s.x, S) * W), y0 = even(fy0 * H);
+    const x1 = Math.min(even((val(s.x, S) + val(s.w, S)) * W), W), y1 = Math.min(even(fy1 * H), H);
     return { name: s.name, kind: s.kind, x: x0, y: y0, w: Math.max(2, x1 - x0), h: Math.max(2, y1 - y0), fit: !!s.fit, pip: null };
   });
 }
@@ -71,6 +74,39 @@ export function lockRegion(reg, rect, iw, ih) {
   if (h > 1) { h = 1; w = h * r; }
   x = clamp(cx - w / 2, 0, 1 - w); y = clamp(cy - h / 2, 0, 1 - h);
   return { x, y, w, h };
+}
+
+/** Region in source pixels: even numbers, inside the frame – like region_px() in Python. */
+export function regionPx(reg, iw, ih) {
+  const x = Math.max(0, Math.min(even(reg.x * iw), even(iw - 2))), y = Math.max(0, Math.min(even(reg.y * ih), even(ih - 2)));
+  return { x, y, w: Math.max(2, Math.min(even(reg.w * iw), even(iw - x))), h: Math.max(2, Math.min(even(reg.h * ih), even(ih - y))) };
+}
+
+/**
+ * Where the FACECAM region shows inside a GAME region, in source pixels relative to the game region
+ * (like overlap_px() in Python). null = they don't overlap (or only a few pixels).
+ */
+export function overlapPx(game, cam) {
+  let x0 = Math.max(game.x, cam.x), y0 = Math.max(game.y, cam.y);
+  const x1r = Math.min(game.x + game.w, cam.x + cam.w), y1r = Math.min(game.y + game.h, cam.y + cam.h);
+  x0 = even(x0 - game.x); y0 = even(y0 - game.y);
+  const x1 = Math.min(even(x1r - game.x + 1), game.w), y1 = Math.min(even(y1r - game.y + 1), game.h);
+  if (x1 - x0 < 8 || y1 - y0 < 8) return null;
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+/** game slot name -> overlap box, for every game slot that shows the webcam. */
+export function overlaps(L, rects, iw, ih) {
+  const cam = rects.find((r) => r.kind === 'facecam');
+  const out = {};
+  if (!cam) return out;
+  const c = regionPx(regionOf(L, cam, iw, ih), iw, ih);
+  for (const r of rects) {
+    if (r.kind !== 'game') continue;
+    const ov = overlapPx(regionPx(regionOf(L, r, iw, ih), iw, ih), c);
+    if (ov) out[r.name] = ov;
+  }
+  return out;
 }
 
 /** A W x H picture region fitted (not cropped) and centred inside a slot – like fit_rect() in Python. */

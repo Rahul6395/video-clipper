@@ -152,7 +152,7 @@ Portrait (9:16) layouts:
 | id | Name | Slots (x, y, w, h on output) | Background |
 |---|---|---|---|
 | `full` | Full-screen game | game: 0, 0, 1, 1 | – |
-| `facecam_game` | Facecam + game | facecam: 0, 0, 1, S · game: 0, S, 1, 1−S (split S default 0.4; the user drags the divider between 0.25 and 0.6) | – |
+| `facecam_game` | Facecam + game | facecam: 0, 0, 1, S · game: 0, S, 1, 1−S (split S = the facecam band height, default 0.45; the user drags the divider between 0.25 and 0.6) | – |
 | `big_facecam` | Big facecam | game: 0, 0, 1, 1−S · facecam: 0, 1−S, 1, S (S default 0.6) | – |
 | `blur_back` | Whole game, blurred back | game fitted to the width, centred | blurred game |
 | `original` | Original format | whole source fitted, centred | black |
@@ -161,7 +161,7 @@ Portrait (9:16) layouts:
 | `facecam_pip` | Facecam bubble | game: full · facecam: small box in a corner (position and size options; rounded or circle via a mask PNG) | – |
 
 - Square and landscape outputs get these layouts: `full`, `original`, `blur_back`, `facecam_pip`.
-- Optional divider line between bands (colour, 0–12 px).
+- Divider line between bands (colour, 0–12 px; default on, white, 6 px). ⇅ Swap flips the bands (facecam_game, big_facecam) without changing their sizes. Optional blur of the small webcam where it shows inside the game slot.
 - **FFmpeg:**
   - Split the source (after hide areas) N times.
   - For each slot: `crop=…` (source pixels, even numbers, clamped), then `scale=slotW:slotH`, then overlay onto the background in slot order.

@@ -4,7 +4,7 @@
 
 import { api } from './api.js';
 import { emojiUrl } from './emoji.js';
-import { LAYOUT_DATA, dividerYs, fitRect, regionOf, slotRects } from './layouts.js';
+import { LAYOUT_DATA, dividerYs, fitRect, overlaps, regionOf, regionPx, slotRects } from './layouts.js';
 import { CFG } from './project.js';
 import { drawCaptions } from './captions-view.js';
 import { drawTexts } from './text.js';
@@ -159,9 +159,28 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 /* ---------------- layouts: slots filled with regions of the source (same as layout.py) ---------------- */
+const pa = document.createElement('canvas'), pactx = pa.getContext('2d');
+const pb = document.createElement('canvas'), pbctx = pb.getContext('2d');
+
+/**
+ * A blurred copy of one part of the picture (sx, sy, sw, sh in img pixels) at dw x dh, blurred by
+ * sigma px. Like ffmpeg (crop, then boxblur) the edges don't fade: the patch is first drawn on a
+ * stretched copy of itself, so the blur finds picture (not transparency) outside the edges.
+ * Returns [canvas, pad]: the patch is at (pad, pad, dw, dh) in the canvas.
+ */
+function blurredPatch(img, sx, sy, sw, sh, dw, dh, sigma) {
+  const pad = Math.ceil(sigma * 2) + 1, w = Math.max(1, Math.round(dw)), h = Math.max(1, Math.round(dh));
+  pa.width = pb.width = w + 2 * pad; pa.height = pb.height = h + 2 * pad;
+  pactx.drawImage(img, sx, sy, sw, sh, 0, 0, pa.width, pa.height);
+  pactx.drawImage(img, sx, sy, sw, sh, pad, pad, w, h);
+  pbctx.filter = `blur(${sigma.toFixed(1)}px)`; pbctx.drawImage(pa, 0, 0); pbctx.filter = 'none';
+  return [pb, pad];
+}
+
 function drawLayout(ctx, L, img, vw, vh, cw, ch, W, H, fitWhole) {
   const s = cw / W, rects = slotRects(L, W, H);
   if (!rects.length) return;
+  const blurs = L.blurOverlap ? overlaps(L, rects, vw, vh) : {};    // webcam inside the game slot
   const first = rects[0];
   const covers = !first.fit && !first.pip && first.x === 0 && first.y === 0 && first.w === W && first.h === H;
   const bg = L.background || LAYOUTS_BG(L.id);
@@ -191,6 +210,18 @@ function drawLayout(ctx, L, img, vw, vh, cw, ch, W, H, fitWhole) {
       ctx.clip();
     }
     ctx.drawImage(img, sx, sy, sw, sh, d.x * s, d.y * s, d.w * s, d.h * s);
+    const ov = blurs[r.name];
+    if (ov) {
+      // the overlap in img pixels (img may be smaller than the video), then where it lands in the slot
+      const g = regionPx(reg, vw, vh), ki = iw / vw, kd = (d.w * s) / sw;
+      const ox = (g.x + ov.x) * ki, oy = (g.y + ov.y) * ki, ow = ov.w * ki, oh = ov.h * ki;
+      // same strength as the server: boxblur radius r (power 2) at source size looks like a gaussian of ~0.8 r
+      const lr = Math.min(Math.floor(Math.min(ov.w, ov.h) / 4), CFG.maths.hide_blur_max_radius);
+      const [patch, pad] = blurredPatch(img, ox, oy, ow, oh, ow * kd, oh * kd, Math.max(0.5, 0.8 * lr * ki * kd));
+      ctx.beginPath(); ctx.rect(d.x * s, d.y * s, d.w * s, d.h * s); ctx.clip();      // never outside the slot
+      ctx.drawImage(patch, pad, pad, patch.width - 2 * pad, patch.height - 2 * pad,
+                    d.x * s + (ox - sx) * kd, d.y * s + (oy - sy) * kd, ow * kd, oh * kd);
+    }
     ctx.restore();
   }
   if (L.divider?.on && L.divider.width > 0) {

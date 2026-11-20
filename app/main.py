@@ -24,6 +24,8 @@ API (new: upload once, export many times)
 API (old, still works)
   POST /api/clip                        multipart form -> {"id": "..."}
                                         optional: layers=<JSON array> + files layer_image_0, layer_image_1, ...
+                                        optional split layout: layout=facecam_top|facecam_bottom, split,
+                                        facecam_box, game_box, divider, divider_color, divider_px, blur_overlap
 Jobs (both)
   GET  /api/jobs/{id}                   -> {"status": "queued|running|done|error", "progress": 0-100, "error": null}
   GET  /api/jobs/{id}/download          -> the finished MP4
@@ -50,7 +52,7 @@ from .assets import public as asset_public
 from .clipper import FORMATS, LOGO_POSITIONS, MAX_LAYERS, MODES, ClipError, Layer, parse_layers
 from .jobs import JobManager
 from .render.layout import DATA as LAYOUT_DATA
-from .render.spec import RenderSpec, explain
+from .render.spec import RenderSpec, explain, simple_layout
 from .sources import SourceError, SourceStore
 
 ROOT = config.ROOT
@@ -324,6 +326,25 @@ def clamp(v: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, float(v)))
 
 
+def form_spec_json(source_id: str, start: float, end: float, format: str, mode: str, crop_pos: float,
+                   logo_id: Optional[str], logo_pos: str, logo_size: float, logo_opacity: float,
+                   frame_id: Optional[str], mute: bool, layer_list: list[Layer],
+                   layout_json: Optional[dict] = None) -> dict:
+    """The old form's fields as RenderSpec JSON. No layout = the old format + mode reframe."""
+    spec = {
+        "source_id": source_id, "start": max(0.0, start), "end": end,
+        "output": {"format": format, "quality": "medium"},
+        "reframe": {"mode": mode, "crop_pos": clamp(crop_pos, 0, 1)},
+        "frame": {"asset_id": frame_id} if frame_id else None,
+        "logo": {"asset_id": logo_id, "pos": logo_pos, "size": clamp(logo_size, 0.02, 1),
+                 "opacity": clamp(logo_opacity, 0, 1)} if logo_id else None,
+        "mute": mute, "layers": [layer_to_spec(l) for l in layer_list],
+    }
+    if layout_json:
+        spec["layout"] = layout_json
+    return spec
+
+
 @app.post("/api/clip")
 async def create_clip(
     request: Request,
@@ -340,11 +361,30 @@ async def create_clip(
     frame: Optional[UploadFile] = File(None),
     mute: bool = Form(False),
     layers: Optional[str] = Form(None),
+    # split layout (facecam + game from the same video). Leave them out for the old behaviour.
+    layout: str = Form("full"),                    # full | facecam_top | facecam_bottom
+    split: Optional[float] = Form(None),           # facecam band height, 0.25-0.60
+    facecam_box: Optional[str] = Form(None),       # JSON {x,y,w,h}, fractions of the source
+    game_box: Optional[str] = Form(None),
+    divider: Optional[str] = Form(None),           # on | off
+    divider_color: Optional[str] = Form(None),     # #RRGGBB
+    divider_px: Optional[float] = Form(None),      # 0-12
+    blur_overlap: bool = Form(False),              # blur the small webcam inside the game band
 ):
     """
     The old one-shot API. It now saves the upload as a source + assets and builds a
     RenderSpec from the form, so it uses exactly the same renderer as /api/render.
     """
+    if divider is not None and divider not in ("on", "off"):
+        raise HTTPException(400, "divider must be 'on' or 'off'")
+    try:   # check the layout fields before saving anything
+        layout_json = simple_layout(layout, split, facecam_box, game_box,
+                                    None if divider is None else divider == "on", divider_color, divider_px,
+                                    blur_overlap)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if layout_json and format != "portrait":
+        raise HTTPException(400, f"layout={layout} needs format=portrait (square and landscape use layout=full)")
     if format not in FORMATS:
         raise HTTPException(400, f"format must be one of {list(FORMATS)}")
     if mode not in MODES:
@@ -387,15 +427,8 @@ async def create_clip(
         image_ids = {name: await to_asset(up, 400) for name, up in layer_uploads.items() if name in used}
         layer_list = parse_layers(layers, image_ids)   # image_path = asset id here
 
-        spec_json = {
-            "source_id": source_id, "start": max(0.0, start), "end": end,
-            "output": {"format": format, "quality": "medium"},
-            "reframe": {"mode": mode, "crop_pos": clamp(crop_pos, 0, 1)},
-            "frame": {"asset_id": frame_id} if frame_id else None,
-            "logo": {"asset_id": logo_id, "pos": logo_pos, "size": clamp(logo_size, 0.02, 1),
-                     "opacity": clamp(logo_opacity, 0, 1)} if logo_id else None,
-            "mute": mute, "layers": [layer_to_spec(l) for l in layer_list],
-        }
+        spec_json = form_spec_json(source_id, start, end, format, mode, crop_pos, logo_id, logo_pos, logo_size,
+                                   logo_opacity, frame_id, mute, layer_list, layout_json)
         try:
             spec = RenderSpec.model_validate_json(json.dumps(spec_json))
         except ValidationError as e:
