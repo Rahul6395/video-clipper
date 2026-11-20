@@ -66,6 +66,7 @@ class Layer:
     border: Optional[str] = None    # shape border colour (None = no border)
     border_width: int = 0           # border width in OUTPUT pixels (at full quality size)
     image_path: Optional[str] = None  # image layers: file on disk
+    animated: bool = False            # an animated PNG (overlay): ffmpeg loops it instead of a still
 
 
 @dataclass

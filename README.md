@@ -5,8 +5,8 @@ or 16:9, layers, logo, frame) → **export** an MP4. Export as many versions as 
 uploading again. One FFmpeg pass does everything.
 
 The full plan (7 phases) is in [docs/FEATURES.md](docs/FEATURES.md). **Done:** Phase 1 (foundation),
-Phase 2 (layers), Phase 3 (layouts + facecam detection) and Phase 5 (text + emoji stickers).
-Next: Phase 3b (a different video per slot + templates), Phase 4 (overlay packs).
+Phase 2 (layers), Phase 3 (layouts + facecam detection), Phase 4 (overlay packs) and Phase 5
+(text + emoji stickers). Next: Phase 3b (a different video per slot + templates), 6 (captions), 7 (thumbnails).
 
 ```
 video-clipper/
@@ -36,11 +36,12 @@ video-clipper/
 │   ├── css/app.css
 │   ├── fonts/           ← 8 OFL fonts (ttf/) + licences + fonts.json (shared font numbers)
 │   ├── emoji/           ← 181 Noto Emoji PNGs (+ thumbs/) + emoji.json + licence
+│   ├── overlays/        ← 49 original overlays in 8 packs (+ thumbs/) + packs.json
 │   └── js/              ← ES modules, no framework
 │       ├── main.js  api.js  store.js (undo)  project.js  upload.js  media.js
 │       ├── timeline.js  preview.js  boxes.js  ui.js  text.js  emoji.js  layouts.js
-│       └── steps/  source.js  moments.js  adjust.js  framing.js  layers.js  texts.js  export.js
-├── tools/               ← make_fonts.py, make_emoji.py (run once; their output is committed)
+│       └── steps/  source.js  moments.js  adjust.js  framing.js  layers.js  texts.js  overlays.js  export.js
+├── tools/               ← make_fonts.py, make_emoji.py, make_overlays.py (run once; output is committed)
 ├── models/              ← face detection model, downloaded on first use (not in git)
 ├── tests/               ← pytest (test videos are made with ffmpeg)
 ├── docs/FEATURES.md
@@ -114,6 +115,32 @@ facecam (a moving face is part of the game) → the box is grown and snapped to 
 
 The old Cover / Blur background / Black bars choices are now the Full / Blurred back / Original layouts;
 old projects are converted automatically and old API requests without `layout` render exactly as before.
+
+## Overlay packs (Adjust, left column)
+
+Ready-made stickers, banners and frames: filter by category chip (Action, Media, Fun & Retro, Mission,
+Mood, Genres & Arenas, Social, Gaming) or tier chip (All · Ultra · Pro · Free, with counts), or search
+names and tags. Click a pack → "Selected: <pack>" shows its items; click an item to add it as a layer
+at its default place. It then behaves like any layer: drag, resize (keeps its shape; border frames
+fill the canvas), opacity, time range, undo.
+
+| Pack | Category | Tier | Items |
+|---|---|---|---|
+| Wanted | Action | free | star bar, 0–5 stars filled |
+| On Air | Media | free | LIVE, LIVE (pulsing, animated), REC, REC (blinking, animated), VHS date stamp, retro PLAY ▶ corner |
+| Social | Social | free | SUBSCRIBE, SUBSCRIBED, like, bell, + FOLLOW, share |
+| Pointers | Gaming | free | arrows ↑ ↓ ← →, circle highlight, speech / thought / shout bubbles |
+| Titles | Genres & Arenas | pro | 3 title bars, 3 lower thirds (empty – put a Text on top) |
+| Hype | Mood | free | NEW! burst, 3-2-1 countdown (animated), GG, OMG, EPIC, ON FIRE |
+| Missions | Mission | ultra | MISSION COMPLETE / FAILED, LEVEL UP!, CHECKPOINT, NEW RECORD |
+| Comic | Fun & Retro | ultra | BOOM! WOW! POW!, neon / film strip / comic panel border frames |
+
+All 49 are original designs drawn by `tools/make_overlays.py` (Pillow + the bundled OFL fonts), at 2×
+resolution. The 3 animated ones are animated PNGs (APNG – soft transparency, unlike GIF): the export
+loops them for the layer's whole time range, starting when the layer appears (so the countdown starts
+at "3"); the preview shows the same frame (Chrome/Edge, via ImageDecoder; other browsers show the
+first frame). Tiers are labels for now: `CLIPPER_ALL_TIERS_UNLOCKED=false` locks Pro/Ultra (🔒 in the
+library, 400 from the API).
 
 ## Text and emoji
 
@@ -229,6 +256,7 @@ errors. Files are only referenced by `source_id` / `asset_id`, never by path.
 | shape `shape` | `rect` · `rounded` · `ellipse`, + `fill`, `opacity`, `radius` (fraction of half the shorter side), `border` (`#rrggbb` or null), `border_width` 0–50 px |
 | image | `asset_id`, `opacity` |
 | emoji | `emoji` (an id from `static/emoji/emoji.json`, e.g. `"1f525"` = 🔥), `opacity` |
+| overlay | `overlay_id` (from `static/overlays/packs.json`, e.g. `"wanted/stars_3"`), `opacity` |
 
 **Layout** (optional – without it the old `reframe` is used):
 
@@ -289,6 +317,7 @@ curl -F video=@input.mp4 -F start=5 -F end=20 -F format=portrait -F mode=blur \
 | `CLIPPER_CHUNK_MB` | 8 | upload piece size |
 | `CLIPPER_PARALLEL_JOBS` | 2 | exports at the same time |
 | `CLIPPER_STORAGE` | `./storage` | where everything is kept |
+| `CLIPPER_ALL_TIERS_UNLOCKED` | true | false = Pro / Ultra overlay packs are locked |
 
 ## Command line
 
@@ -351,5 +380,6 @@ pytest tests            # ~1.5 minutes: makes test videos with ffmpeg, then rend
 
 - Fonts: SIL Open Font License (`static/fonts/*-OFL.txt`)
 - Emoji: Noto Emoji by Google, Apache 2.0 (`static/emoji/LICENSE-noto-emoji.txt`)
+- Overlays: original designs made by `tools/make_overlays.py` for this project
 - Face model (downloaded): YuNet from OpenCV Zoo, MIT
 - Test photo `tests/fixtures/astronaut.png`: NASA, public domain (via scikit-image)

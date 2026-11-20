@@ -116,6 +116,8 @@ export function buildSpec(p, sourceId, W, H) {
                          border: l.borderOn ? l.border : null, border_width: l.borderOn ? Math.round(l.border_width) : 0 });
     } else if (l.type === 'emoji') {
       d.emoji = l.emoji; d.opacity = r4(l.opacity);
+    } else if (l.type === 'overlay') {
+      d.overlay_id = l.overlay_id; d.opacity = r4(l.opacity);
     } else {
       d.asset_id = l.asset_id; d.opacity = r4(l.opacity);
     }

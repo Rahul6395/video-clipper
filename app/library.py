@@ -32,6 +32,25 @@ FONTS: dict[str, dict] = {f["id"]: f for f in _fonts.get("fonts", [])}
 DEFAULT_FONT: str = _fonts.get("default", next(iter(FONTS), ""))
 FONTS_DIR: str = _fonts.get("fontsdir", "static/fonts/ttf")    # relative to the project root (for libass)
 
+OVERLAYS_JSON = ROOT / "static" / "overlays" / "packs.json"
+_overlays = _load(OVERLAYS_JSON)
+# "wanted/stars_3" -> the item, plus its pack's tier
+OVERLAYS: dict[str, dict] = {
+    item["id"]: {**item, "tier": pack["tier"], "pack": pack["id"]}
+    for pack in _overlays.get("packs", []) for item in pack["items"]
+}
+
+
+def overlay_path(overlay_id: str) -> str:
+    """File of an overlay. Only ids from the manifest are allowed."""
+    return str(ROOT / "static" / "overlays" / OVERLAYS[overlay_id]["file"])
+
+
+def tier_unlocked(tier: str) -> bool:
+    from . import config
+    return config.ALL_TIERS_UNLOCKED or tier == "free"
+
+
 _emoji = _load(EMOJI_JSON)
 EMOJI: dict[str, dict] = {e["id"]: e for e in _emoji.get("emoji", [])}
 

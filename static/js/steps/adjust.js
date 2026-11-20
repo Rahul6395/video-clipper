@@ -7,6 +7,7 @@ import { Preview, outSize, primeAsset } from '../preview.js';
 import { $, $$, buildSeg, fmtTime, setSeg, setVal, toast } from '../ui.js';
 import * as framingTab from './framing.js';
 import * as layersTab from './layers.js';
+import * as overlayLib from './overlays.js';
 import * as textsTab from './texts.js';
 import { setEnd, setStart } from './moments.js';
 
@@ -17,6 +18,7 @@ export function init(app) {
   framingTab.init(app);   // created first, so its big region boxes sit under the hide-area boxes
   layersTab.init(app);
   textsTab.init(app);
+  overlayLib.init();
 
   // tabs
   for (const t of $$('.tab')) t.addEventListener('click', () => { app.session.tab = t.dataset.tab; app.render(); });

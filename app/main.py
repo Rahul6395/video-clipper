@@ -87,7 +87,8 @@ async def parse_json(request: Request, model: type[BaseModel]):
 def get_config():
     """Shared constants. The browser preview uses these, so it matches the export."""
     return {**config.CONSTANTS, "upload": {"max_bytes": config.MAX_SOURCE_BYTES,
-                                           "chunk_size": config.CHUNK_SIZE}}
+                                           "chunk_size": config.CHUNK_SIZE},
+            "overlays": {"all_tiers_unlocked": config.ALL_TIERS_UNLOCKED}}
 
 
 # ------------------------------------------------------------------ sources (chunked upload)

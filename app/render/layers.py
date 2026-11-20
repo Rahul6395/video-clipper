@@ -271,10 +271,16 @@ def render_image(layer: Layer, pw: int, ph: int):
 
 def render_layer_assets(layers: list[Layer], W: int, H: int, work_dir: str,
                         stem: str = "layer", scale: float = 1.0) -> list[str]:
-    """Write one PNG per shape/image layer (in the given order). Returns their paths."""
+    """
+    Write one PNG per shape/image layer (in the given order). Returns their paths.
+    An animated overlay is used as it is (ffmpeg scales and loops it), so its own file is returned.
+    """
     os.makedirs(work_dir, exist_ok=True)
     paths = []
     for i, layer in enumerate(layers):
+        if layer.animated:
+            paths.append(str(layer.image_path))
+            continue
         _, _, pw, ph = layer_pixel_box(layer, W, H)
         im = render_shape(layer, pw, ph, scale) if layer.type == "shape" else render_image(layer, pw, ph)
         path = os.path.join(work_dir, f"{stem}_{i}.png")
@@ -287,7 +293,16 @@ def top_layer_filters(g: Graph, layers: list[tuple[Layer, Optional[tuple[float, 
                       inputs: list[int], W: int, H: int, cur: str) -> str:
     """Overlay the shape/image PNG inputs on the canvas, bottom to top. Returns the new label."""
     for i, ((layer, window), idx) in enumerate(zip(layers, inputs)):
-        px, py, _, _ = layer_pixel_box(layer, W, H)
-        g.add(f"{idx}:v", "format=rgba", out=f"ly{i}")
+        px, py, pw, ph = layer_pixel_box(layer, W, H)
+        if layer.animated:
+            # animated PNG: scale it to the box, apply the opacity, and start its loop when the
+            # layer appears (so a 3-2-1 countdown starts at "3")
+            a = window[0] if window else 0.0
+            chain = f"scale={pw}:{ph},format=rgba"
+            if layer.opacity < 1:
+                chain += f",colorchannelmixer=aa={round(layer.opacity, 3)}"
+            g.add(f"{idx}:v", chain + f",setpts=PTS-STARTPTS+{a:.3f}/TB", out=f"ly{i}")
+        else:
+            g.add(f"{idx}:v", "format=rgba", out=f"ly{i}")
         cur = g.add([cur, f"ly{i}"], f"overlay={px}:{py}{enable(window)}", out=f"v_ly{i}")
     return cur

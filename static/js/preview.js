@@ -24,6 +24,45 @@ function emojiImage(id) {
   return img.complete && img.naturalWidth ? img : null;
 }
 
+/** Overlay images (the same files the server uses). */
+const overlayImgs = new Map();
+function overlayImage(file) {
+  let img = overlayImgs.get(file);
+  if (!img) { img = new Image(); img.src = `/overlays/${file}`; overlayImgs.set(file, img); }
+  return img.complete && img.naturalWidth ? img : null;
+}
+
+/*
+ * Animated overlays (APNG): decode every frame once with ImageDecoder (Chrome / Edge), then show the
+ * frame for the moment in the clip – the same frame the export shows, because the server also starts
+ * the loop when the layer appears. Browsers without ImageDecoder show the first frame.
+ */
+const anims = new Map();   // file -> {frames: [{bmp, until}], total} | 'loading' | 'none'
+function animFrame(file, msSinceStart) {
+  const a = anims.get(file);
+  if (a === undefined) { anims.set(file, 'loading'); decodeAnim(file); return null; }
+  if (a === 'loading' || a === 'none') return null;
+  const t = ((msSinceStart % a.total) + a.total) % a.total;
+  return (a.frames.find((f) => t < f.until) || a.frames[a.frames.length - 1]).bmp;
+}
+async function decodeAnim(file) {
+  try {
+    if (!('ImageDecoder' in window)) throw new Error('no ImageDecoder');
+    const data = await fetch(`/overlays/${file}`).then((r) => r.arrayBuffer());
+    const dec = new ImageDecoder({ data, type: 'image/png' });
+    await dec.tracks.ready;
+    const n = dec.tracks.selectedTrack.frameCount, frames = [];
+    let total = 0;
+    for (let i = 0; i < n; i++) {
+      const { image } = await dec.decode({ frameIndex: i });
+      total += (image.duration || 100000) / 1000;          // microseconds -> ms
+      frames.push({ bmp: await createImageBitmap(image), until: total });
+      image.close();
+    }
+    anims.set(file, { frames, total });
+  } catch { anims.set(file, 'none'); }
+}
+
 /** Use an already-loaded local image for an asset (no second download). */
 export function primeAsset(assetId, img) { images.set(assetId, img); }
 
@@ -82,15 +121,18 @@ function sourceWithHides(src, vw, vh, layers, t) {
 }
 
 /* ---------------- shapes + images, the same pixel geometry as the server (Pillow) ---------------- */
-function drawTopLayers(ctx, cw, W, H, layers, t) {
+function drawTopLayers(ctx, cw, W, H, layers, t, clipStart = 0) {
   const s = cw / W;   // export pixels -> preview pixels
   for (const l of layers) {
     if (l.type === 'hide' || !activeAt(l, t)) continue;
     // server: x = round(fx * W), w = max(1, round(fw * W))
     const px = Math.round(l.x * W) * s, py = Math.round(l.y * H) * s;
     const pw = Math.max(1, Math.round(l.w * W)), ph = Math.max(1, Math.round(l.h * H));
-    if (l.type === 'image' || l.type === 'emoji') {   // stretched to the box, like the server
-      const img = l.type === 'emoji' ? emojiImage(l.emoji) : assetImage(l.asset_id);
+    if (l.type === 'image' || l.type === 'emoji' || l.type === 'overlay') {   // stretched to the box, like the server
+      let img = l.type === 'emoji' ? emojiImage(l.emoji) : l.type === 'overlay' ? overlayImage(l.file) : assetImage(l.asset_id);
+      if (l.animated) {   // loop starts when the layer appears (its "from", or the clip start)
+        img = animFrame(l.file, (t - Math.max(l.from ?? clipStart, clipStart)) * 1000) || img;
+      }
       if (!img) continue;
       ctx.globalAlpha = l.opacity; ctx.drawImage(img, px, py, pw * s, ph * s); ctx.globalAlpha = 1;
       continue;
@@ -193,7 +235,7 @@ export class Preview {
       fit('cover', 0.5); ctx.restore();
       fit('fit', 0.5);
     }
-    drawTopLayers(ctx, cw, W, H, p.layers, t);                       // 3. shapes + images
+    drawTopLayers(ctx, cw, W, H, p.layers, t, p.start);                       // 3. shapes + images
 
     const frame = p.frame && assetImage(p.frame.asset_id);            // 4. frame
     if (frame) ctx.drawImage(frame, 0, 0, cw, ch);

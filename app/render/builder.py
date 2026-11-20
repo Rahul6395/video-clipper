@@ -68,8 +68,9 @@ def build_command(src: str, dst: str, o: ClipOptions, info: VideoInfo,
     if top_layers:
         stem = Path(dst).stem + "_layer"
         pngs = render_layer_assets([lay for lay, _ in top_layers], W, H, wd, stem, scale)
-        for png in pngs:
-            cmd += ["-i", png]
+        for (layer, _), png in zip(top_layers, pngs):
+            # animated overlays loop for the whole clip (-ignore_loop 0 = follow the file's endless loop)
+            cmd += (["-ignore_loop", "0", "-t", f"{dur:.3f}", "-i", png] if layer.animated else ["-i", png])
             top_inputs.append(next_input)
             next_input += 1
 

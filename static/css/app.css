@@ -293,3 +293,31 @@ textarea.txt:focus { border-color: var(--accent2); outline: none }
 .lbox.region .rs { cursor: nwse-resize }
 .lbox.region .tag { top: 0; left: 0; border-radius: 0 0 6px 0; font-weight: 700; letter-spacing: .5px }
 .lbox.region.sel { pointer-events: auto; z-index: 1 }
+
+/* ---------- overlay library (Adjust, left column) ---------- */
+.ov-search { width: 100%; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; margin-bottom: 8px }
+.ov-search:focus { border-color: var(--accent2); outline: none }
+.chips { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 8px }
+.chip .n { opacity: .7; margin-left: 3px }
+.pack-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px }
+.pack-card { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 8px; text-align: left; cursor: pointer;
+             background: var(--panel2); border: 1px solid var(--line); border-radius: 10px }
+.pack-card:hover { border-color: var(--line2) }
+.pack-card .cov { height: 64px; border-radius: 6px; background: repeating-conic-gradient(#232733 0 25%, #1b1f27 0 50%) 0 0 / 12px 12px;
+                  display: grid; place-items: center; overflow: hidden }
+.pack-card .cov img { max-width: 92%; max-height: 56px }
+.pack-card b { font-size: 12px }
+.pack-card .muted { font-size: 11px }
+.tier { position: absolute; top: 6px; right: 6px; font-size: 10px; font-weight: 700; letter-spacing: .5px; padding: 1px 6px; border-radius: 999px;
+        text-transform: uppercase; background: #2ecc7133; color: #7dffb0 }
+.tier.pro { background: #4da3ff33; color: #a9d0ff }
+.tier.ultra { background: #ffb80033; color: #ffd57a }
+.item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; max-height: 360px; overflow-y: auto }
+.item-btn { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; cursor: pointer;
+            background: repeating-conic-gradient(#232733 0 25%, #1b1f27 0 50%) 0 0 / 12px 12px; border: 1px solid var(--line); border-radius: 8px }
+.item-btn:hover, .item-btn:focus-visible { border-color: var(--accent2) }
+.item-btn img { height: 54px; max-width: 100%; object-fit: contain }
+.item-btn span { font-size: 10px; color: var(--text); background: #000a; padding: 0 4px; border-radius: 3px; max-width: 100%;
+                 overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.item-btn .anim { position: absolute; top: 3px; left: 4px; font-size: 10px }
+.item-btn.locked { opacity: .5 }

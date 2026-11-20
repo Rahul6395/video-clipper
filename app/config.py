@@ -30,6 +30,8 @@ SOURCE_TTL_SECONDS = int(_env("CLIPPER_SOURCE_TTL_HOURS", 24) * 3600)  # unused 
 ASSET_TTL_SECONDS = int(_env("CLIPPER_ASSET_TTL_DAYS", 7) * 86400)     # logos / images
 JOB_TTL_SECONDS = int(_env("CLIPPER_JOB_TTL_HOURS", 1) * 3600)         # finished clips
 MAX_PARALLEL_JOBS = int(_env("CLIPPER_PARALLEL_JOBS", 2))
+# Overlay tiers (free / pro / ultra) are only labels for now. Set to false to lock pro + ultra.
+ALL_TIERS_UNLOCKED = os.environ.get("CLIPPER_ALL_TIERS_UNLOCKED", "true").lower() not in ("0", "false", "no")
 
 # Shared constants (formats, sizes, quality presets, maths). The browser gets the same file.
 CONSTANTS_FILE = ROOT / "app" / "render" / "constants.json"

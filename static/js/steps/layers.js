@@ -4,6 +4,7 @@
 // A layer: {id, type, name, visible, x, y, w, h, from, to, ...type options}
 //   hide : effect, fill, opacity            shape: shape, fill, opacity, radius, borderOn, border, border_width
 //   image: asset_id, aspect, opacity        emoji: emoji (id from emoji.json), aspect = 1, opacity
+//   overlay: overlay_id (from overlays/packs.json), aspect, stretch (border frames fill the canvas), opacity
 // x, y, w, h are fractions 0-1 (hide = of the source, shape/image = of the output canvas).
 
 import { api } from '../api.js';
@@ -13,8 +14,9 @@ import { CFG } from '../project.js';
 import { activeAt, outSize, primeAsset } from '../preview.js';
 import { $, clamp, setVal, toast } from '../ui.js';
 
-const ICONS = { hide: '▨', shape: '◆', image: '🖼', emoji: '😀' };
-const keepsShape = (l) => l.type === 'image' || l.type === 'emoji';   // resize keeps the picture's shape
+const ICONS = { hide: '▨', shape: '◆', image: '🖼', emoji: '😀', overlay: '✦' };
+// resize keeps the picture's shape (border frames are meant to stretch over the whole canvas)
+const keepsShape = (l) => l.type === 'image' || l.type === 'emoji' || (l.type === 'overlay' && !l.stretch);
 const EFFECT_HINTS = {
   blur: 'Strong blur over the area.',
   pixelate: 'Big square blocks. Hides faces and text (a flat colour stays that colour).',
@@ -74,6 +76,18 @@ export function init(a) {
 }
 
 const count = (type) => layers().filter((l) => l.type === type).length;
+
+/** Add an overlay from the library at its default place and size (frames fill the whole canvas). */
+export function addOverlay(item) {
+  const l = { type: 'overlay', name: item.name, overlay_id: item.id, file: item.file, thumb: item.thumb,
+              aspect: item.width / item.height, stretch: !!item.stretch, animated: !!item.animated,
+              opacity: 1, x: 0, y: 0, w: 1, h: 1 };
+  if (!l.stretch) {
+    fitImage(l, item.w);
+    l.x = clamp(item.x, 0, 1 - l.w); l.y = clamp(item.y, 0, 1 - l.h);
+  }
+  addLayer(l);
+}
 
 /** Add an emoji sticker (square). near = a text box {x, y, w, h}: put the emoji just right of it. */
 export function addEmoji(em, near = null) {
@@ -157,7 +171,8 @@ function renderList() {
   [...all].reverse().forEach((l, k) => {
     const row = document.createElement('div');
     row.className = 'lrow' + (l.id === app.session.selected ? ' sel' : '');
-    const icon = l.type === 'emoji' ? `<img src="/emoji/thumbs/${l.emoji}.png" alt="">` : ICONS[l.type];
+    const icon = l.type === 'emoji' ? `<img src="/emoji/thumbs/${l.emoji}.png" alt="">`
+      : l.type === 'overlay' ? `<img src="/overlays/${l.thumb}" alt="">` : ICONS[l.type];
     row.innerHTML = `<span class="ic">${icon}</span><span class="nm"></span><span class="tm"></span>
       <button class="btn eye${l.visible ? '' : ' off'}" title="${l.visible ? 'Hide' : 'Show'} (hidden layers are not exported)" aria-label="Show or hide">👁</button>
       <button class="btn" title="Move up" aria-label="Move up" ${k === 0 ? 'disabled' : ''}>↑</button>

@@ -109,9 +109,26 @@
 
   <!-- ============ Step 3: Adjust ============ -->
   <section class="view s3 hidden" data-view="3">
-    <div class="card" style="padding:12px">
-      <div class="card-h"><h2>Source</h2><span class="spacer"></span><span class="muted small">Slot crops and hide areas are drawn here</span></div>
-      <div id="stageSlot3"></div>
+    <div class="stack">
+      <div class="card" style="padding:12px">
+        <div class="card-h"><h2>Source</h2><span class="spacer"></span><span class="muted small">Slot crops and hide areas are drawn here</span></div>
+        <div id="stageSlot3"></div>
+      </div>
+
+      <!-- Overlay library: ready-made stickers, banners, frames. Click one to add it as a layer. -->
+      <div class="card" id="ovLib">
+        <div class="card-h"><h2>Overlays</h2><span class="spacer"></span><span class="muted small" id="ovCount"></span></div>
+        <input type="search" id="ovSearch" class="ov-search" placeholder="Search overlays (stars, live, arrow, boom…)" aria-label="Search overlays">
+        <div class="chips" id="ovCats" aria-label="Categories"></div>
+        <div class="chips" id="ovTiers" aria-label="Tiers"></div>
+        <div id="ovPacks" class="pack-grid"></div>
+        <div id="ovSelected" class="hidden">
+          <div class="row" style="margin:4px 0 8px"><span class="muted small" id="ovSelLabel"></span><span class="spacer"></span>
+            <button class="btn sm" id="ovBack">← All packs</button></div>
+          <div class="item-grid" id="ovItems"></div>
+        </div>
+        <div class="hint">Click an overlay to add it to the video. Then drag it on the preview; it is a normal layer (Layers tab).</div>
+      </div>
     </div>
 
     <div class="card" style="padding:12px">

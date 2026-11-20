@@ -21,7 +21,7 @@ from typing import Annotated, Callable, Literal, Optional, Union
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, field_validator, model_validator
 
 from ..config import CONSTANTS
-from ..library import EMOJI, FONTS, emoji_path, strip_emoji
+from ..library import EMOJI, FONTS, OVERLAYS, emoji_path, overlay_path, strip_emoji, tier_unlocked
 from .core import MAX_BORDER_PX, MAX_LAYERS, QUALITY, ClipOptions, Layer, TextItem
 from .layout import DATA as LAYOUT_DATA
 from .layout import LAYOUTS, LayoutOptions
@@ -122,7 +122,24 @@ class EmojiLayer(Box):
         return v
 
 
-AnyLayer = Annotated[Union[HideLayer, ShapeLayer, ImageLayer, EmojiLayer], Field(discriminator="type")]
+class OverlayLayer(Box):
+    """A ready-made overlay from static/overlays/packs.json, by id (e.g. "wanted/stars_3"), never a path."""
+    type: Literal["overlay"]
+    overlay_id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9_]{1,40}/[a-z0-9_]{1,40}$")]
+    opacity: Frac = 1.0
+
+    @field_validator("overlay_id")
+    @classmethod
+    def _known(cls, v):
+        item = OVERLAYS.get(v)
+        if not item:
+            raise ValueError(f"unknown overlay '{v}'")
+        if not tier_unlocked(item["tier"]):
+            raise ValueError(f"overlay '{v}' needs the {item['tier']} plan")
+        return v
+
+
+AnyLayer = Annotated[Union[HideLayer, ShapeLayer, ImageLayer, EmojiLayer, OverlayLayer], Field(discriminator="type")]
 
 
 # ------------------------------------------------------------------ text
@@ -344,6 +361,9 @@ class RenderSpec(Strict):
                 layer.border_width = l.border_width
             elif isinstance(l, EmojiLayer):   # an emoji sticker is drawn like an image layer
                 layer.type, layer.image_path, layer.opacity = "image", emoji_path(l.emoji), l.opacity
+            elif isinstance(l, OverlayLayer):  # so is an overlay (animated ones are looped by ffmpeg)
+                layer.type, layer.image_path, layer.opacity = "image", overlay_path(l.overlay_id), l.opacity
+                layer.animated = OVERLAYS[l.overlay_id]["animated"]
             else:
                 layer.image_path, layer.opacity = asset_path(l.asset_id), l.opacity
             layers.append(layer)
@@ -369,7 +389,7 @@ def explain(e: ValidationError) -> str:
         # Drop that tag, but keep a real field that happens to be called "shape".
         raw, path = list(err["loc"]), []
         for i, p in enumerate(raw):
-            if p in ("hide", "shape", "image", "emoji") and i > 0 and isinstance(raw[i - 1], int):
+            if p in ("hide", "shape", "image", "emoji", "overlay") and i > 0 and isinstance(raw[i - 1], int):
                 continue
             path.append(str(p))
         loc = ".".join(path)
