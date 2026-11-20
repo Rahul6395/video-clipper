@@ -1,0 +1,5 @@
+# Optional: run auto captions on an NVIDIA GPU (~5-10x faster than the CPU).
+# CUDA 12 runtime libraries for CTranslate2 / faster-whisper (~1 GB). Without them captions use the CPU.
+#   pip install -r requirements-gpu.txt
+nvidia-cublas-cu12
+nvidia-cudnn-cu12==9.*

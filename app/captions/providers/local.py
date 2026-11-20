@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import threading
 import wave
+from pathlib import Path
 from typing import Callable, Optional
 
 import numpy as np
@@ -22,6 +23,25 @@ from .base import TranscribeError
 
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")   # Windows without developer mode
 MODELS_DIR = ROOT / "models" / "whisper"
+
+
+def _add_cuda_dll_dirs() -> None:
+    """Windows: let CTranslate2 find cuBLAS / cuDNN installed as pip wheels (nvidia-cublas-cu12,
+    nvidia-cudnn-cu12). They live in site-packages/nvidia/*/bin, which is not on the DLL search path."""
+    if os.name != "nt":
+        return
+    try:
+        import nvidia  # namespace package from the nvidia-* wheels
+    except ImportError:
+        return
+    dirs = [str(p / "bin") for base in nvidia.__path__ for p in Path(base).iterdir() if (p / "bin").is_dir()]
+    for d in dirs:
+        os.add_dll_directory(d)
+    os.environ["PATH"] = os.pathsep.join(dirs + [os.environ.get("PATH", "")])
+
+
+_add_cuda_dll_dirs()
+CPU_THREADS = max(1, (os.cpu_count() or 2) // 2)   # ~one per physical core (CTranslate2's default is 4)
 MODEL_SIZES_MB = {"tiny": 75, "base": 145, "small": 480, "medium": 1500}
 
 
@@ -54,7 +74,8 @@ class FasterWhisperProvider:
             last_error = None
             for device, compute in (("cuda", "float16"), ("cpu", "int8")):
                 try:
-                    m = WhisperModel(size, device=device, compute_type=compute, download_root=str(MODELS_DIR))
+                    m = WhisperModel(size, device=device, compute_type=compute, download_root=str(MODELS_DIR),
+                                     cpu_threads=CPU_THREADS)
                     # a CUDA model can load and still fail on the first use (missing cuBLAS): try it now
                     list(m.transcribe(np.zeros(1600, np.float32), language="en")[0])
                     self._models[size], self.device = m, device
@@ -72,7 +93,9 @@ class FasterWhisperProvider:
         if on_message:
             on_message(f"Listening… ({'GPU' if self.device == 'cuda' else 'CPU'}, {model} model)")
         segments, info = m.transcribe(audio, language=None if language == "auto" else language,
-                                      word_timestamps=True, vad_filter=False, beam_size=5)
+                                      word_timestamps=True, vad_filter=True,
+                                      # the CPU is slow: greedy decoding is ~1.5x faster, nearly as accurate
+                                      beam_size=5 if self.device == "cuda" else 1)
         words = []
         for seg in segments:                       # a generator: the work happens while we loop
             for w in seg.words or []:
