@@ -1,0 +1,6 @@
+venv/
+__pycache__/
+storage/
+*.mp4
+.pytest_cache/
+*.part
