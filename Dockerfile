@@ -24,4 +24,5 @@ RUN if [ -n "$WHISPER_MODEL" ]; then python -c "from faster_whisper import Whisp
 VOLUME /app/storage
 
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# hosts like Render pass the port in $PORT; 8000 otherwise
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

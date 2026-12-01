@@ -2,6 +2,7 @@
 Build the ONE ffmpeg command for a clip:
 
   source -> hide areas -> reframe OR layout -> shape/image layers -> frame -> logo -> text -> encode
+  (optional) cover: a thumbnail shown for the first 0.1 s, before the clip; the sound starts 0.1 s later
 
 Each step lives in its own module and adds filters to one Graph.
 """
@@ -21,7 +22,7 @@ from .core import ClipError, ClipOptions, VideoInfo, clamp, full_output_size, ou
 from .graph import Graph
 from .layers import hide_filters, layer_window, render_layer_assets, top_layer_filters
 from .overlays import frame_filters, logo_filters
-from .layout import LAYOUTS, layout_filters, render_mask, slot_rects
+from .layout import LAYOUTS, layout_filters, render_mask, resolve_fit, slot_rects
 from .reframe import reframe
 from .captions import build_captions_ass
 from .text import box_animated, filter_path, text_filters, write_text_files
@@ -80,6 +81,8 @@ def build_command(src: str, dst: str, o: ClipOptions, info: VideoInfo,
     if o.layout:
         if o.layout.id not in LAYOUTS:
             raise ClipError(f"Unknown layout '{o.layout.id}'")
+        # "Fit band to webcam": the split comes from the facecam region's shape
+        o = replace(o, layout=resolve_fit(LAYOUTS[o.layout.id], o.layout, info.width, info.height, W, H))
         for r in slot_rects(LAYOUTS[o.layout.id], W, H, o.layout):
             if r["pip"] in ("circle", "rounded"):
                 png = os.path.join(wd, f"{Path(dst).stem}_mask_{r['name']}.png")
@@ -122,11 +125,27 @@ def build_command(src: str, dst: str, o: ClipOptions, info: VideoInfo,
         Path(ass).write_text(build_captions_ass(o.captions, W, H, scale, start, dur), encoding="utf-8")
         cur = g.add(cur, f"ass=filename={filter_path(ass, cwd)}:fontsdir={filter_path(str(ROOT / FONTS_DIR), cwd)}",
                     out="v_cap")
+    # 8. (optional) the cover: the thumbnail for the first 0.1 s, then the clip (only when asked for,
+    #    so every other command stays exactly as it was)
+    audio_map = "0:a:0"
+    if o.cover_path:
+        fps = info.fps if info.fps and info.fps >= 1 else 30.0
+        cs = max(0.04, float(o.cover_seconds))
+        cmd += ["-loop", "1", "-framerate", f"{fps:g}", "-t", f"{cs:.3f}", "-i", o.cover_path]
+        cov = g.add(f"{next_input}:v", f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+                                       f"setsar=1,fps={fps:g},format=yuv420p", out="v_cover")
+        next_input += 1
+        cur = g.add(cur, "setsar=1,format=yuv420p", out="v_main")
+        cur = g.add([cov, cur], "concat=n=2:v=1:a=0", out="v_cat")
+        if info.has_audio and not o.mute:
+            audio_map = g.add("0:a:0", f"adelay={round(cs * 1000)}:all=1", out="aout")
+            audio_map = f"[{audio_map}]"
+        dur = round(dur + cs, 3)
     g.add(cur, "format=yuv420p", out="vout")
 
     cmd += ["-filter_complex", g.render(), "-map", "[vout]"]
     if info.has_audio and not o.mute:
-        cmd += ["-map", "0:a:0", "-c:a", "aac", "-b:a", "128k"]
+        cmd += ["-map", audio_map, "-c:a", "aac", "-b:a", "128k"]
     else:
         cmd += ["-an"]
     cmd += ["-c:v", "libx264", "-preset", o.preset, "-crf", str(int(o.crf)),

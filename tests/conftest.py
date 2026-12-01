@@ -26,6 +26,8 @@ sys.path.insert(0, str(ROOT))
 # Must be set before app.config is imported.
 TEST_STORAGE = Path(tempfile.mkdtemp(prefix="clipper_test_storage_"))
 os.environ["CLIPPER_STORAGE"] = str(TEST_STORAGE)
+os.environ["CLIPPER_NO_DOTENV"] = "1"   # never read the developer's .env (API keys) in tests
+os.environ["LLM_PROVIDER"] = "none"     # no real AI calls in tests
 atexit.register(shutil.rmtree, TEST_STORAGE, True)   # delete it when the tests finish
 os.environ.setdefault("CLIPPER_CHUNK_MB", "1")   # small chunks -> many chunks even with small test files
 

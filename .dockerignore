@@ -3,3 +3,8 @@ __pycache__
 storage
 *.mp4
 .git
+tools/ffmpeg-5.1
+models
+.env
+tests
+.pytest_cache

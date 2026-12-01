@@ -12,6 +12,9 @@ filled by a REGION of the source (a box the user drags on the source player):
 
   swap         : the layout upside down (facecam band <-> game band). The split is always the FACECAM
                  band height, so swapping only moves the bands, it never changes their sizes.
+  fit_facecam  : "Fit band to webcam": the split is set so the FACECAM band has the same shape as the
+                 FACECAM region (clamped to the layout's range), so nothing of the webcam is cut.
+                 The FACECAM region can be any shape; without fit it is cover-cropped into its band.
   blur_overlap : if the GAME region also shows the small webcam (it overlaps the FACECAM region), that
                  part is blurred INSIDE the game slot only. The facecam slot is not touched.
 
@@ -23,7 +26,7 @@ The browser preview (static/js/layouts.js) uses the same rectangles.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Optional
 
@@ -48,6 +51,7 @@ class LayoutOptions:
     pip_shape: Optional[str] = None         # circle | rounded | rect
     swap: bool = False                      # bands upside down (only layouts with "swap": true)
     blur_overlap: bool = False              # blur the webcam where it shows inside the game slot
+    fit_facecam: bool = False               # split = the facecam region's shape ("Fit band to webcam")
 
 
 # ------------------------------------------------------------------ geometry
@@ -64,6 +68,29 @@ def split_of(lay: dict, split: Optional[float]) -> float:
     if not sp:
         return 0.0
     return clamp(split if split is not None else sp["default"], sp["min"], sp["max"])
+
+
+def fit_split(lay: dict, region: tuple[float, float, float, float], iw: int, ih: int, W: int, H: int) -> Optional[float]:
+    """
+    The split that gives the FACECAM band the same shape as the region (w/h in source pixels),
+    clamped to the layout's range. None if the layout has no split or no facecam band.
+    The facecam band is (slot width x W) by (S x H), so  S = slot width * W / (ratio * H).
+    Example: a 428x260 webcam in a 1080x1920 output -> 1080 / (1.646 * 1920) = 0.342.
+    """
+    sp = lay.get("split")
+    cam = next((sl for sl in lay["slots"] if sl["kind"] == "facecam" and not sl.get("pip")), None)
+    if not sp or not cam or cam.get("h") != "S":
+        return None
+    _, _, cw, ch = region_px(region, iw, ih)
+    return clamp(_v(cam["w"], 0) * W / (cw / ch * H), sp["min"], sp["max"])
+
+
+def resolve_fit(lay: dict, o: LayoutOptions, iw: int, ih: int, W: int, H: int) -> LayoutOptions:
+    """With fit_facecam: the same options with the split worked out from the facecam region."""
+    if not o.fit_facecam or "facecam" not in o.regions:
+        return o
+    S = fit_split(lay, o.regions["facecam"], iw, ih, W, H)
+    return o if S is None else replace(o, split=S)
 
 
 def pip_settings(lay: dict, o: LayoutOptions) -> tuple[str, float, str]:

@@ -14,6 +14,30 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def load_dotenv(path: Path) -> None:
+    """Read KEY=VALUE lines from a .env file into os.environ.
+    A variable that is already set (in the real environment) wins. Lines starting with # are comments."""
+    try:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except OSError:
+        return
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key, value = key.strip().removeprefix("export ").strip(), value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if key:
+            os.environ.setdefault(key, value)
+
+
+# the tests set CLIPPER_NO_DOTENV=1 so a developer's .env (API keys!) is never used by them
+if not os.environ.get("CLIPPER_NO_DOTENV"):
+    load_dotenv(ROOT / ".env")
+
+
 def _env(name: str, default: float) -> float:
     try:
         return float(os.environ.get(name, default))

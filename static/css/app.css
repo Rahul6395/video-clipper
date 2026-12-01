@@ -29,7 +29,9 @@ button, input, select { font: inherit; color: inherit }
 .top { position: sticky; top: 0; z-index: 20; height: var(--header-h); display: flex; align-items: center; gap: 16px;
        padding: 0 20px; background: #0d0f13e6; backdrop-filter: blur(8px); border-bottom: 1px solid var(--line) }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 16px; white-space: nowrap }
-.brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent) }
+.brand .mark { width: 32px; height: 32px; flex: none; border-radius: 50%; object-fit: cover; display: block }
+.brand .nm { letter-spacing: -.01em }
+.brand .nm .sep { color: var(--accent) }
 .steps { display: flex; gap: 4px; margin: 0 auto; list-style: none; padding: 0 }
 .step-btn { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px; border: 1px solid transparent;
             background: none; cursor: pointer; color: var(--muted) }
@@ -232,6 +234,13 @@ canvas#pv { max-width: 100%; max-height: 62vh; width: auto; height: auto; border
   .top { padding: 0 12px; gap: 8px }
   .pill .mini-bar { display: none }
   .qcards { grid-template-columns: 1fr }
+  /* 5 steps + the tools must fit a phone: smaller gaps, the brand dot and the "✓ Uploaded" pill go */
+  .brand, .pill.ok { display: none }
+  .steps { gap: 2px; min-width: 0 }
+  .step-sep { width: 6px }
+  .top-tools { gap: 2px }
+  .pk-hash { grid-template-columns: 64px minmax(0, 1fr) auto }
+  .pk-head { flex-wrap: wrap }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important } }
 
@@ -337,3 +346,135 @@ textarea.txt:focus { border-color: var(--accent2); outline: none }
 .cap-btns .btn { padding: 2px 6px }
 .lowc { text-decoration: underline wavy var(--accent2); text-underline-offset: 3px }
 .btn.on { border-color: var(--accent); background: var(--accent-soft) }   /* a toggled button (⇅ Swap) */
+
+/* resize handles on all 4 corners (slot boxes on the source), above everything, with the right cursor */
+.lbox .rs.nw, .lbox .rs.ne, .lbox .rs.sw { right: auto; bottom: auto }
+.lbox .rs.nw { left: -7px; top: -7px }
+.lbox .rs.ne { right: -7px; top: -7px }
+.lbox .rs.sw { left: -7px; bottom: -7px }
+.lbox .rs { z-index: 5 }
+.lbox.region .rs.nw, .lbox.region .rs.se, .lbox .rs.nw, .lbox .rs.se { cursor: nwse-resize }
+.lbox.region .rs.ne, .lbox.region .rs.sw, .lbox .rs.ne, .lbox .rs.sw { cursor: nesw-resize }
+.lbox.region .tag { left: 10px }
+
+/* drawing a new slot box: the empty part of the source catches the mouse while a slot is selected */
+.draw-pad { position: absolute; inset: 0; pointer-events: none; cursor: crosshair }
+.draw-pad.on { pointer-events: auto }
+.draw-rect { position: absolute; border: 2px dashed #fff; background: #ffffff22; pointer-events: none }
+
+/* the source player's own controls (below the picture, so the whole picture is free for the boxes) */
+.src-bar { display: flex; align-items: center; gap: 8px; padding: 6px 2px 0 }
+.src-bar input[type=range] { flex: 1; min-width: 60px }
+.src-bar .time { font-size: 12px; color: var(--muted, #aaa); font-variant-numeric: tabular-nums; white-space: nowrap }
+.src-bar .btn { min-width: 34px }
+
+/* ---------- Auto Clips (Moments step): settings, progress, hype graph, moment cards ---------- */
+.s2 .auto-card { grid-column: 1 / -1 }
+.tl canvas.hype, canvas.hype { display: block; width: 100%; height: 56px; margin-top: 6px; border-radius: 6px; background: #0a0c10; cursor: pointer }
+.am-settings { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px; margin-bottom: 12px; background: var(--panel2) }
+.am-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px }
+.am-grid input[type=number] { width: 70px }
+.am-grid select { width: 100% }
+.am-settings.fast .am-smart { opacity: .4; pointer-events: none }
+.am-cost { margin-top: 8px; padding: 8px 10px; border-radius: var(--radius-sm); background: #ffb80014; border: 1px solid #ffb80055; font-size: 12px }
+.err { color: var(--err) }
+.am-progress { display: flex; align-items: center; gap: 10px; margin: 4px 0 12px }
+.am-bar { flex: 0 0 220px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden }
+.am-bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s }
+.am-note { margin-bottom: 10px; padding: 8px 10px; border-radius: var(--radius-sm); background: #4da3ff14; border: 1px solid #4da3ff55; font-size: 12px }
+.am-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px }
+.am-filter label { padding: 5px 10px; font-size: 12px }
+.am-cards { display: flex; flex-direction: column; gap: 10px; margin-top: 10px }
+.am-card { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px; padding: 10px; border-radius: var(--radius-sm);
+           border: 1px solid var(--line); background: var(--panel2); cursor: pointer }
+.am-card.active { border-color: var(--accent2); box-shadow: 0 0 0 1px var(--accent2) }
+.am-card.accepted { border-left: 4px solid var(--ok) }
+.am-card.rejected { opacity: .55; border-left: 4px solid var(--err) }
+.am-thumb { position: relative; border-radius: 6px; overflow: hidden; background: #000; aspect-ratio: 16 / 9 }
+.am-thumb img { width: 100%; height: 100%; object-fit: cover; display: block }
+.am-thumb .am-len { position: absolute; right: 4px; bottom: 4px; background: #000c; padding: 0 5px; border-radius: 4px; font-size: 11px }
+.am-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
+.am-score { font-weight: 700; padding: 1px 8px; border-radius: 999px; background: #ff3d6e26; color: #ff8aa8; font-size: 12px; white-space: nowrap }
+.am-score.mid { background: #ffb80022; color: var(--accent2) }
+.am-score.low { background: var(--panel3); color: var(--muted) }
+.am-title { font-weight: 650; overflow: hidden; text-overflow: ellipsis }
+.am-badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line2); color: var(--muted) }
+.am-badge.accepted { color: var(--ok); border-color: #2ecc7166 }
+.am-badge.rejected { color: var(--err); border-color: #ff5a5a66 }
+.am-reason { margin-top: 2px; font-size: 13px }
+.am-hook { font-size: 12px; color: var(--accent2) }
+.am-tags { font-size: 12px; color: var(--info) }
+.am-mini { display: block; width: 100%; height: 34px; margin: 8px 0 6px; border-radius: 5px; background: #0a0c10; cursor: ew-resize; touch-action: none }
+.am-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap }
+.am-warn { color: var(--accent2); font-size: 12px }
+.am-text { margin-top: 6px; font-size: 12px; color: var(--muted) }
+.am-text summary { cursor: pointer; color: var(--text) }
+.am-text p { margin: 4px 0 0; white-space: pre-wrap }
+@media (max-width: 700px) { .am-card { grid-template-columns: 1fr } }
+.seg label.disabled { opacity: .4; pointer-events: none }
+.am-toolbar select { width: auto; min-width: 130px }
+
+/* Clips bar (Adjust) + batch export list (Export) */
+.s3 .clips-bar { grid-column: 1 / -1; padding: 12px }
+.clip-chips { display: flex; gap: 6px; overflow-x: auto; flex: 1; min-width: 0; padding: 2px }
+.clip-chip { display: flex; align-items: center; gap: 6px; flex: none; max-width: 240px; padding: 6px 10px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--panel2, transparent); color: inherit; cursor: pointer; font: inherit }
+.clip-chip .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
+.clip-chip.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset }
+.clips-bar input.num { width: 84px }
+.warn-text { color: var(--accent2) }
+.batch-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px }
+.batch-item { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; font-size: 13px }
+.batch-item .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.batch-item .bar { grid-column: 1 / -1; height: 4px; margin: 0 }
+.batch-item.err .st { color: var(--err) }
+
+/* Publish step + Hook box + profile dialog */
+.s-pub { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 16px; align-items: start }
+@media (max-width: 860px) { .s-pub { grid-template-columns: minmax(0, 1fr) } }
+.pk-clips { display: flex; flex-direction: column; gap: 4px }
+.pk-clip { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; align-items: center; text-align: left; padding: 8px 10px;
+  border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); color: inherit; font: inherit; cursor: pointer }
+.pk-clip .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
+.pk-clip.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset }
+.pk-st.ok { color: var(--ok) }
+.pk-field { border-top: 1px solid var(--line); padding: 12px 0 }
+.pk-field:first-child { border-top: 0 }
+.pk-field.locked .pk-val { border-color: var(--accent2) }
+.pk-field.busy { opacity: .55 }
+.pk-head { display: flex; gap: 8px; align-items: center; margin-bottom: 6px }
+.pk-field .pk-val, .pk-hash .pk-val { width: 100% }
+.pk-field textarea.pk-val { resize: vertical; font: inherit }
+.pk-count { color: var(--muted) }
+.pk-count.bad { color: var(--err); font-weight: 600 }
+.pk-count.warn { color: var(--accent2) }
+.pk-hash { display: grid; grid-template-columns: 80px 1fr auto; gap: 8px; align-items: center; margin-top: 4px }
+.pk-out { margin-top: 10px }
+.pk-pre { white-space: pre-wrap; word-break: break-word; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
+  padding: 10px; margin: 0; font-family: inherit; font-size: 13px; line-height: 1.45; max-height: 260px; overflow: auto }
+.pk-warn { margin: 8px 0 0; padding-left: 18px; color: var(--accent2); font-size: 13px }
+.badge-pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--panel3); color: var(--muted); margin-left: 8px }
+.note { background: var(--panel2); border-left: 3px solid var(--info); padding: 8px 10px; border-radius: 6px; font-size: 13px; margin-bottom: 8px }
+.hook-box { border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 12px; background: var(--panel2) }
+.hook-chip { max-width: 100%; white-space: normal; text-align: left }
+.dlg { border: 1px solid var(--line2); border-radius: 14px; background: var(--panel); color: var(--text); padding: 18px; width: min(560px, 94vw) }
+.dlg::backdrop { background: #000a }
+.dlg h2 { margin: 0 0 12px }
+.dlg input, .dlg select { width: 100% }
+
+/* Thumbnail editor */
+.th-cands { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px }
+.th-cand { position: relative; flex: none; width: 112px; height: 63px; padding: 0; border-radius: 8px; border: 2px solid var(--line);
+  background: var(--panel2); color: var(--text); cursor: pointer; overflow: hidden; font: inherit; font-size: 12px }
+.th-cand img { width: 100%; height: 100%; object-fit: cover; display: block }
+.th-cand span { position: absolute; right: 3px; bottom: 3px; background: #000b; border-radius: 6px; padding: 0 5px; font-size: 11px }
+.th-cand.on { border-color: var(--accent) }
+.th-now { display: grid; place-items: center; padding: 4px; text-align: center }
+.th-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; margin-top: 10px; align-items: start }
+@media (max-width: 700px) { .th-grid { grid-template-columns: minmax(0, 1fr) } }
+.th-canvas-wrap canvas { display: block; max-width: 100%; border-radius: 8px; border: 1px solid var(--line); touch-action: none; cursor: grab;
+  background: #000 }
+.th-props input[type=range], .th-props input:not([type]) { width: 100% }
+.th-files { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px }
+.th-file { display: flex; flex-direction: column; gap: 6px; align-items: flex-start }
+.th-out { max-height: 160px; max-width: 100%; border-radius: 6px; border: 1px solid var(--line) }

@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Video Clipper</title>
+<title>dev.Sanity</title>
+<link rel="icon" type="image/jpeg" href="img/logo.jpg">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 <!-- Header: steps of the wizard, undo/redo, upload status -->
 <header class="top">
-  <div class="brand"><span class="dot"></span><span class="nm">Video Clipper</span></div>
+  <div class="brand"><img class="mark" src="img/logo.jpg" alt=""><span class="nm">dev<span class="sep">.</span>Sanity</span></div>
   <ol class="steps" id="steps" aria-label="Steps">
     <li><button class="step-btn" data-step="1"><span class="n">1</span><span class="lb">Source</span></button></li>
     <li class="step-sep" aria-hidden="true"></li>
@@ -17,10 +18,13 @@
     <li class="step-sep" aria-hidden="true"></li>
     <li><button class="step-btn" data-step="3"><span class="n">3</span><span class="lb">Adjust</span></button></li>
     <li class="step-sep" aria-hidden="true"></li>
-    <li><button class="step-btn" data-step="4"><span class="n">4</span><span class="lb">Export</span></button></li>
+    <li><button class="step-btn" data-step="4"><span class="n">4</span><span class="lb">Publish</span></button></li>
+    <li class="step-sep" aria-hidden="true"></li>
+    <li><button class="step-btn" data-step="5"><span class="n">5</span><span class="lb">Export</span></button></li>
   </ol>
   <div class="top-tools">
     <div class="pill hidden" id="uploadPill" role="status"></div>
+    <button class="btn ghost icon" id="profileBtn" title="Channel profile (Publish Kit)" aria-label="Channel profile">⚙</button>
     <button class="btn ghost icon" id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
     <button class="btn ghost icon" id="redoBtn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
   </div>
@@ -103,12 +107,76 @@
         <canvas class="main" aria-label="Timeline: drag the handles to set start and end"></canvas>
         <canvas class="over" aria-label="Overview: drag to scroll"></canvas>
       </div>
+      <canvas class="hype hidden" id="hypeGraph" aria-label="Hype graph: how exciting each part is. Click a coloured block to open that moment"></canvas>
       <div class="hint">Mouse wheel = zoom · <span class="kbd">Shift</span>+wheel or drag the empty area = scroll · click = move the playhead</div>
+    </div>
+
+    <!-- Auto Clips: find the best moments of a long video (static/js/moments-ai.js) -->
+    <div class="card auto-card" id="autoCard">
+      <div class="card-h"><h2>Auto Clips</h2><span class="muted small" id="amSummary"></span><span class="spacer"></span>
+        <button class="btn primary" id="amFind" title="Analyse the whole video and suggest the best clips">✨ Find best moments</button></div>
+
+      <div class="am-settings hidden" id="amSettings">
+        <div class="am-grid">
+          <div><span class="lbl">Clip length (seconds)</span>
+            <div class="row"><input id="amMin" type="number" min="15" max="90" step="1" value="50" aria-label="Shortest clip (s)">
+              <span class="muted">to</span><input id="amMax" type="number" min="15" max="90" step="1" value="60" aria-label="Longest clip (s)"></div></div>
+          <div><span class="lbl">Number of clips</span><div class="seg" id="amCount"></div></div>
+          <div><span class="lbl">Mode</span><div class="seg" id="amMode"></div></div>
+          <div><label class="lbl" for="amType">Content</label><select id="amType">
+            <option value="gaming">Gaming stream</option><option value="podcast">Podcast</option><option value="vlog">Vlog</option>
+            <option value="sports">Sports</option><option value="other">Other</option></select></div>
+          <div class="am-smart"><label class="lbl" for="amLang">Language</label><select id="amLang"></select></div>
+          <div class="am-smart"><label class="lbl" for="amModel">Transcription model</label><select id="amModel">
+            <option value="">Auto (small on a GPU, base on the CPU)</option><option value="tiny">Tiny – fastest</option>
+            <option value="base">Base – fast</option><option value="small">Small – good</option><option value="medium">Medium – best, slow</option></select></div>
+          <div><span class="lbl">Search in</span><div class="seg" id="amRange"></div></div>
+          <div class="am-smart"><span class="lbl">AI ranking</span>
+            <label class="check"><input type="checkbox" id="amAi" checked> <span id="amAiLabel">Use the AI</span></label></div>
+        </div>
+        <div class="hint" id="amModeHint"></div>
+        <div class="am-cost hidden" id="amCost"></div>
+        <div class="row" style="margin-top:10px"><button class="btn primary" id="amRun">Start</button>
+          <button class="btn ghost" id="amClose">Close</button><span class="err small" id="amErr"></span></div>
+      </div>
+
+      <div class="am-progress hidden" id="amProgress"><div class="am-bar"><i id="amBar"></i></div><span id="amStage" class="small"></span></div>
+      <div class="am-note hidden" id="amNote"></div>
+
+      <div class="am-toolbar hidden" id="amToolbar">
+        <div class="seg am-filter" id="amFilter"></div>
+        <select id="amSort" aria-label="Sort"><option value="score">Best first</option><option value="time">By time</option></select>
+        <span class="spacer"></span>
+        <button class="btn sm" id="amAdd" title="A new moment starting at the player position">+ Add moment</button>
+        <button class="btn sm" id="amMore" title="Find the next best moments (skips the ones you have and the rejected areas)">Find more</button>
+      </div>
+      <div class="hint hidden" id="amKeys"><span class="kbd">Space</span> play / pause · <span class="kbd">A</span> accept ·
+        <span class="kbd">R</span> reject · <span class="kbd">J</span> / <span class="kbd">K</span> previous / next · <span class="kbd">U</span> undo.
+        The last accepted moment becomes the clip for Adjust → Export.</div>
+      <div class="am-cards" id="amCards"></div>
     </div>
   </section>
 
   <!-- ============ Step 3: Adjust ============ -->
   <section class="view s3 hidden" data-view="3">
+    <!-- Clips (Auto Clips): every accepted moment is a clip with its own look -->
+    <div class="card clips-bar hidden" id="clipsBar">
+      <div class="row wrap">
+        <h2 style="margin:0">Clips</h2><span class="muted small" id="clipsCount"></span>
+        <button class="btn sm icon" id="clipPrev" aria-label="Previous clip" title="Previous clip">◀</button>
+        <div class="clip-chips" id="clipChips" role="group" aria-label="Clips"></div>
+        <button class="btn sm icon" id="clipNext" aria-label="Next clip" title="Next clip">▶</button>
+      </div>
+      <div class="row wrap" style="margin-top:8px">
+        <label class="small">Start <input type="number" id="clipStart" step="0.1" min="0" class="num"></label>
+        <label class="small">End <input type="number" id="clipEnd" step="0.1" min="0" class="num"></label>
+        <span class="small muted" id="clipLenInfo"></span>
+        <span class="spacer"></span>
+        <label class="check small" title="Puts the AI hook line (or the title) as a big text at the top of every clip">
+          <input type="checkbox" id="clipHook"> AI hook as a text</label>
+        <button class="btn sm" id="applyAll" title="Copy this clip's format, framing, layers, texts and caption style to every clip">Apply to all clips</button>
+      </div>
+    </div>
     <div class="stack">
       <div class="card" style="padding:12px">
         <div class="card-h"><h2>Source</h2><span class="spacer"></span><span class="muted small">Slot crops and hide areas are drawn here</span></div>
@@ -201,6 +269,17 @@
 
       <!-- Text -->
       <div class="tab-panel hidden" data-panel="text">
+        <!-- Hook (Auto Clips): the clip's suggested hooks; click one to put it in the video -->
+        <div class="hook-box hidden" id="hookBox">
+          <div class="row"><b>Hook</b><span class="muted small">big line at the start of the clip</span><span class="spacer"></span>
+            <button class="btn sm" id="hookSuggest">✨ Suggest 5 hooks</button></div>
+          <div class="chips" id="hookChips" style="margin-top:8px"></div>
+          <div class="row">
+            <div class="seg" id="hookTime"><label><input type="radio" name="hooktime" value="3">First 3 s</label><label><input type="radio" name="hooktime" value="whole">Whole clip</label></div>
+            <span class="spacer"></span><button class="btn sm" id="hookAll" title="Copies the style, place and timing; each clip keeps its own words">Apply hook style to all clips</button>
+          </div>
+          <div class="hint">Click a hook to put it in the video (between the bands on Facecam + game, else at the top). Edit its words below, drag it on the preview.</div>
+        </div>
         <div class="layer-add" style="grid-template-columns:2fr 1fr">
           <button class="btn primary" id="addText">+ Add text</button>
           <button class="btn" id="addEmojiT" title="Add an emoji sticker">😀 Emoji</button>
@@ -223,15 +302,84 @@
   </section>
 
   <!-- ============ Step 4: Export ============ -->
-  <section class="view s4 hidden" data-view="4">
+  <!-- ============ Step 4: Publish (Publish Kit for every accepted clip) ============ -->
+  <section class="view s-pub hidden" data-view="4">
+    <div id="pkEmpty" class="card empty hidden" style="grid-column:1/-1">
+      The Publish Kit (titles, hooks, description, hashtags, tags) is made for <b>Auto Clips</b>: go to
+      step 2, press <b>✨ Find best moments</b> and accept some moments. Or go straight on to Export.
+    </div>
+    <div class="stack" id="pkMainL">
+      <div class="card">
+        <div class="card-h"><h2>Clips</h2><span class="spacer"></span><button class="btn sm" id="pkProfileBtn">⚙ Channel profile</button></div>
+        <div class="pk-clips" id="pkClips"></div>
+        <button class="btn primary block" id="pkAllBtn" style="margin-top:10px">✨ Generate for all accepted clips</button>
+        <div class="bar hidden" id="pkAllBar" style="margin-top:8px"><i></i></div>
+        <div class="muted small" id="pkEstimate" style="margin-top:6px" role="status"></div>
+        <div id="thCardAuto"><button class="btn block" id="thAuto" style="margin-top:10px">🖼 Auto thumbnails for all clips</button></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Credit for this video</h2></div>
+        <div class="grid2">
+          <div><label class="lbl" for="pkStreamer">Streamer</label><input id="pkStreamer" maxlength="80" placeholder="Name"></div>
+          <div><label class="lbl" for="pkLink">Source link</label><input id="pkLink" type="url" maxlength="300" placeholder="https://…"></div>
+        </div>
+        <div class="hint" id="pkCreditPreview"></div>
+        <div class="small" id="pkCreditErr" style="color:var(--err)"></div>
+      </div>
+    </div>
+    <div class="stack" id="pkMain">
+      <div class="card" id="pkCard">
+        <div class="card-h"><h2 id="pkTitle">Publish kit</h2><span class="badge-pill hidden" id="pkBadge"></span><span class="spacer"></span>
+          <button class="btn sm primary" id="pkGen">✨ Generate kit</button></div>
+        <div class="note hidden" id="pkNote" role="status"></div>
+        <div class="empty hidden" id="pkNone">No kit for this clip yet. Press <b>✨ Generate kit</b> – or <b>Generate for all</b> on the left.</div>
+        <div id="pkFields"></div>
+      </div>
+      <!-- Thumbnail (steps/thumb.js) -->
+      <div class="card hidden" id="thCard">
+        <div class="card-h"><h2>Thumbnail</h2><span class="spacer"></span><button class="btn sm" id="thFind" data-act="find">🔍 Find the best frames</button></div>
+        <div class="th-cands" id="thCands"></div>
+        <div class="th-grid hidden" id="thEditor">
+          <div class="th-canvas-wrap"><div class="chips" id="thSizes"></div><canvas id="thCanvas" width="270" height="480" aria-label="Thumbnail preview"></canvas></div>
+          <div class="th-props" id="thProps"></div>
+        </div>
+        <div class="row hidden" id="thRenderRow" style="margin-top:10px"><button class="btn primary" id="thRender" data-act="render">🖼 Export thumbnail (JPG + PNG)</button></div>
+        <div class="th-files" id="thFiles"></div>
+      </div>
+      <div class="card hidden" id="pkPlatCard">
+        <div class="card-h"><h2>Ready to paste</h2></div>
+        <div class="tabs" role="tablist" id="pkPlatTabs">
+          <button class="tab" role="tab" data-plat="youtube">YouTube</button>
+          <button class="tab" role="tab" data-plat="instagram">Instagram</button>
+          <button class="tab" role="tab" data-plat="tiktok">TikTok</button>
+          <button class="tab" role="tab" data-plat="facebook">Facebook</button>
+        </div>
+        <div id="pkPlat"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="view s4 hidden" data-view="5">
     <div class="stack">
       <div class="card">
         <div class="card-h"><h2>Quality</h2></div>
         <div class="qcards" id="qualityCards"></div>
+        <label class="check hidden" id="coverRow" style="margin-top:10px" title="Make the thumbnail first in the Publish step">
+          <input type="checkbox" id="coverOn"> Add the clip's thumbnail as the first 0.1 s (so it can be picked as the cover)</label>
       </div>
       <div class="card">
         <div class="card-h"><h2>Summary</h2></div>
         <dl class="summary" id="summary"></dl>
+      </div>
+      <!-- Export all accepted clips (Auto Clips) -->
+      <div class="card hidden" id="batchCard">
+        <div class="card-h"><h2>All clips</h2><span class="spacer"></span><span class="muted small" id="batchInfo"></span></div>
+        <button class="btn primary big block" id="exportAllBtn">Export all accepted</button>
+        <div class="bar hidden" id="batchBar" style="margin-top:12px"><i></i></div>
+        <div class="muted small" id="batchStatus" style="margin-top:8px;min-height:18px" role="status"></div>
+        <div class="muted small hidden" id="batchStale" style="margin-top:4px;color:var(--warn,#c80)">The clips changed since this export — press "Export all" again for the new versions.</div>
+        <div class="batch-list" id="batchList"></div>
+        <a class="btn ok block hidden" id="zipBtn" download style="margin-top:10px">⬇ Download all (ZIP)</a>
       </div>
       <div class="card">
         <button class="btn primary big block" id="exportBtn">Export clip</button>
@@ -259,14 +407,50 @@
   </section>
 </main>
 
-<!-- The ONE source player. It is moved into step 2 or step 3 when needed. -->
+<!-- Channel profile (Publish Kit), saved once on the server -->
+<dialog id="profileDlg" class="dlg" aria-labelledby="profileH">
+  <form method="dialog">
+    <h2 id="profileH">Channel profile</h2>
+    <div class="grid2 field">
+      <div><label class="lbl" for="pfName">Channel name</label><input id="pfName" name="channel_name" maxlength="80"></div>
+      <div><label class="lbl" for="pfNiche">Niche</label><input id="pfNiche" name="niche" maxlength="120" placeholder="gaming stream clips"></div>
+    </div>
+    <div class="grid2 field">
+      <div><label class="lbl" for="pfLang">Language</label><select id="pfLang" name="language">
+        <option value="same">Same as the clip</option><option value="en">English</option><option value="hi">Hindi</option>
+        <option value="hinglish">Hinglish (Roman letters)</option></select></div>
+      <div><label class="lbl" for="pfTone">Tone</label><select id="pfTone" name="tone">
+        <option value="hype">Hype</option><option value="funny">Funny</option><option value="serious">Serious</option></select></div>
+    </div>
+    <div class="field"><label class="lbl" for="pfCta">Call to action</label><input id="pfCta" name="cta" maxlength="150" placeholder="Follow for daily clips"></div>
+    <div class="field"><label class="lbl" for="pfCredit">Credit line</label><input id="pfCredit" name="credit_template" maxlength="200">
+      <div class="hint">Use {streamer} and {source_link} – they come from each video (Publish step).</div></div>
+    <div class="field"><label class="lbl" for="pfTags">Always-include hashtags</label><input id="pfTags" name="always_hashtags" placeholder="#mychannel #gaming"></div>
+    <div class="field"><label class="lbl" for="pfBanned">Banned words (comma between them)</label><input id="pfBanned" name="banned_words"></div>
+    <div class="small" id="profileErr" style="color:var(--err);min-height:18px" role="alert"></div>
+    <div class="row"><span class="spacer"></span><button type="button" class="btn" id="profileCancel">Cancel</button>
+      <button type="submit" class="btn primary" id="profileSave">Save</button></div>
+  </form>
+</dialog>
+
+<!-- The ONE source player. It is moved into step 2 or step 3 when needed.
+     No native controls on the video: our own bar is BELOW the picture, so the whole picture is free
+     for the slot boxes (the native bar used to cover their bottom corners). -->
 <div class="hidden">
-  <div class="stage" id="stage">
-    <video id="srcVideo" controls playsinline preload="metadata"></video>
-    <img class="frames hidden" id="srcFrames" alt="Frame from the server">
-    <div class="stage-empty hidden" id="stageEmpty">No video yet</div>
-    <span class="badge hidden" id="stageBadge">Server frames</span>
-    <div class="ov" id="srcOv"></div>
+  <div id="stage">
+    <div class="stage">
+      <video id="srcVideo" playsinline preload="metadata"></video>
+      <img class="frames hidden" id="srcFrames" alt="Frame from the server">
+      <div class="stage-empty hidden" id="stageEmpty">No video yet</div>
+      <span class="badge hidden" id="stageBadge">Server frames</span>
+      <div class="ov" id="srcOv"><div class="draw-pad" id="srcDraw"></div></div>
+    </div>
+    <div class="src-bar" id="srcBar">
+      <button class="btn sm" id="srcPlay" title="Play / pause (Space)">▶</button>
+      <span class="time" id="srcTime">0:00 / 0:00</span>
+      <input type="range" id="srcScrub" min="0" max="1" step="0.01" value="0" aria-label="Position in the video">
+      <button class="btn sm" id="srcMute" title="Sound on / off">🔊</button>
+    </div>
   </div>
 </div>
 

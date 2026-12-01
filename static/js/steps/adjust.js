@@ -1,11 +1,14 @@
 // Step 3 – Adjust: source player (left) · output preview with its own play/pause (centre) ·
-// tabs Framing / Layers / Text / Captions (right).
+// tabs Framing / Layers / Text / Captions (right). With Auto Clips: the Clips bar on top (clipsbar.js).
 
 import { api } from '../api.js';
 import { CFG, framingDefaults } from '../project.js';
 import { Preview, outSize, primeAsset } from '../preview.js';
 import { $, $$, buildSeg, fmtTime, setSeg, setVal, toast } from '../ui.js';
+import { follow as followMoments } from '../moments-ai.js';
 import * as captionsTab from './captions.js';
+import * as clipsBar from './clipsbar.js';
+import * as hookBox from './hook.js';
 import * as framingTab from './framing.js';
 import * as layersTab from './layers.js';
 import * as overlayLib from './overlays.js';
@@ -21,6 +24,8 @@ export function init(app) {
   textsTab.init(app);
   captionsTab.init(app);
   overlayLib.init();
+  clipsBar.init(app);
+  hookBox.init(app);
 
   // tabs
   for (const t of $$('.tab')) t.addEventListener('click', () => { app.session.tab = t.dataset.tab; app.render(); });
@@ -93,6 +98,8 @@ function togglePreview(app) {
 export function render(app) {
   if ($('#stage').parentElement !== $('#stageSlot3')) $('#stageSlot3').appendChild($('#stage'));
   const p = app.project; if (!p) return;
+  followMoments();   // titles / hooks / transcript for the Clips bar, also after a reload on this step
+  clipsBar.render();
   const tab = app.session.tab;
   for (const t of $$('.tab')) t.setAttribute('aria-selected', String(t.dataset.tab === tab));
   for (const panel of $$('.tab-panel')) panel.classList.toggle('hidden', panel.dataset.panel !== tab);
@@ -113,6 +120,7 @@ export function render(app) {
   $('#pvSize').textContent = `${W}×${H}`;
   layersTab.render();
   textsTab.render();
+  if (tab === 'text') hookBox.render();
   if (tab === 'captions') captionsTab.render();
 }
 

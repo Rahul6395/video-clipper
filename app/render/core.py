@@ -128,6 +128,8 @@ class ClipOptions:
     layout: Optional[Any] = None   # layout.LayoutOptions; None = the old format/mode reframe
     captions: Optional[Any] = None # captions.CaptionsItem, burned in above everything
     max_short_side: Optional[int] = None  # e.g. 720 for draft quality (None = full size)
+    cover_path: Optional[str] = None      # a thumbnail shown BEFORE the clip (the "cover" frame); None = off
+    cover_seconds: float = 0.1            # how long the cover is shown (the clip gets this much longer)
 
 
 # ----------------------------------------------------------------------- helpers

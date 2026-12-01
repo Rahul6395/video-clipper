@@ -5,6 +5,7 @@ import { api } from '../api.js';
 import { Boxes } from '../boxes.js';
 import { editChunkText, findReplace, groupWords, mergeChunks, setChunkTime, splitChunk } from '../captions-core.js';
 import { PRESETS, captionBox, displayChunks, newCaptions } from '../captions-view.js';
+import { info as clipInfo } from '../clips.js';
 import { CFG } from '../project.js';
 import { outSize } from '../preview.js';
 import { FONTS } from '../text.js';
@@ -63,13 +64,14 @@ async function generate() {
     if (!res.words.length) throw new Error('No speech was found in this clip');
     set((c) => {
       c.words = res.words; c.language = res.language; c.model = res.model; c.visible = true;
+      c.fromTranscript = !!res.from_transcript;   // cut from the cached whole-video transcript (clips.js)
       c.chunks = groupWords(res.words, c.settings);
       if (res.language === 'hi' && !FONTS[c.style.font]?.scripts.includes('devanagari')) {
         Object.assign(c.style, PRESETS.hindi_bold.style); c.style.preset = 'hindi_bold';   // Hindi needs its font
       }
     });
     job = null;
-    toast(`${res.words.length} words found (${LANGS[res.language] || res.language}).`, 'ok');
+    toast(`${res.words.length} words ${res.from_transcript ? 'from the saved transcript – no new transcription' : 'found'} (${LANGS[res.language] || res.language}).`, 'ok');
   } catch (e) {
     job = { state: 'error', message: e.message };
     toast(`Captions failed: ${e.message}`, 'err', 7000);
@@ -101,7 +103,8 @@ function build() {
       <div><label class="lbl">Model</label><select id="capModel">${opts(MODELS, c?.model || 'small')}</select></div></div>
     <button class="btn ${has ? '' : 'primary'} block" id="capGen">🎙 ${has ? 'Generate again' : 'Generate captions'}</button>
     <div id="capJob" class="hidden" style="margin-top:8px"><div class="bar"><i></i></div><div class="muted small" id="capMsg" style="margin-top:4px"></div></div>
-    <div class="hint">Only the clip is transcribed, on this server (nothing is sent to the cloud). The first time a model is downloaded.</div>
+    <div class="hint">${clipInfo.transcript ? `This video already has a transcript (Auto Clips, ${clipInfo.transcript.model || 'whisper'} model): its words are used – no new transcription.`
+      : 'Only the clip is transcribed, on this server (nothing is sent to the cloud). The first time a model is downloaded.'}</div>
   </div>`;
   if (has) {
     h += `<div class="section"><div class="row"><label class="check"><input id="capOn" type="checkbox"> Show captions</label>
@@ -278,7 +281,7 @@ function renderList() {
 export function render() {
   if (!app?.project) return;
   const c = cap();
-  const sig = `${!!c?.chunks.length}|${c?.style.shadowOn}|${c?.style.boxOn}`;
+  const sig = `${!!c?.chunks.length}|${c?.style.shadowOn}|${c?.style.boxOn}|${!!clipInfo.transcript}`;
   if (sig !== builtSig || !$('#capGen')) { builtSig = sig; build(); }
   // job progress
   const jb = $('#capJob');

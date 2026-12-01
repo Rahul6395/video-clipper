@@ -17,14 +17,14 @@ const sel = () => byId(app.session.selText);
 const outWH = () => { const i = app.videoInfo(); return outSize(app.project.output.format, i.width, i.height); };
 
 // The starting look of a new text. Sizes are px on the full-size output (1080 wide for 9:16).
-const BASE = {
+export const BASE = {
   name: 'Text', visible: true, text: 'Your text', font: '', size: 72, color: '#ffffff', uppercase: false,
   outline_color: '#000000', outline_width: 6, shadowOn: true, shadow_color: '#000000', shadow_opacity: 0.6, shadow_distance: 6,
   align: 'center', letter_spacing: 0, line_height: 1.1, max_width: 0.9,
   boxOn: false, box_color: '#000000', box_opacity: 0.6, box_padding: 24, box_radius: 0.3,
   ax: 0.5, y: 0.4, from: null, to: null, anim_in: 'none', anim_out: 'none',
 };
-const PRESETS = {
+export const PRESETS = {
   hook: { name: 'Hook title', text: 'Wait for it…', font: 'montserrat-900', size: 84, uppercase: true, outline_width: 0,
           shadowOn: false, boxOn: true, box_color: '#ff3d6e', box_opacity: 0.95, box_padding: 28, box_radius: 0.35,
           max_width: 0.86, ax: 0.5, y: 0.1, anim_in: 'pop' },

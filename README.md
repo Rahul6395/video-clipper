@@ -64,6 +64,7 @@ python -m venv venv
 venv\Scripts\activate
 pip install -r requirements.txt
 
+ venv\Scripts\activate
 uvicorn app.main:app --reload --port 8000   # 3. start
 ```
 
@@ -83,21 +84,35 @@ docker run -p 8000:8000 -v clipper-storage:/app/storage video-clipper
 | Step | What you do |
 |---|---|
 | **1 Source** | Drop a video (up to 10 GB). It is uploaded in 8 MB pieces with progress, speed and time left. You can go on while it uploads – the browser plays your local file. If the upload breaks, pick the same file again: it continues where it stopped. Recent projects are listed so you can open them again (the server keeps the video 24 h). |
-| **2 Moments** | Drag the start / end handles on the timeline, type seconds, or press **I** / **O** at the playhead. Mouse wheel zooms (down to 0.1 s even in a 2-hour video), Shift+wheel or dragging scrolls, the bar below shows the whole video. Thumbnails come from the server. |
+| **2 Moments** | Drag the start / end handles on the timeline, type seconds, or press **I** / **O** at the playhead. Mouse wheel zooms (down to 0.1 s even in a 2-hour video), Shift+wheel or dragging scrolls, the bar below shows the whole video. Thumbnails come from the server. **✨ Find best moments** (Auto Clips) analyses the whole video and suggests clips to accept or reject – see below. |
 | **3 Adjust** | Left: the source player (hide areas are drawn here). Centre: the output preview with its own play button and a clip timer (0:03 / 0:15). Right: tabs **Framing** (size, fill mode, crop position, logo, frame, audio), **Layers** (hide areas, shapes, images, emoji) and **Text**. Captions come in a later phase. |
 | **4 Export** | Choose quality (Draft = fast, max 720p · Medium · High), export, watch the result and download. "Make another version" goes back to Adjust – no new upload. |
 
 - **Undo / Redo:** Ctrl+Z / Ctrl+Shift+Z (or the ↶ ↷ buttons), 50 steps. A whole drag or slider move is one step. Each tab has a reset button.
 - **Autosave:** every change is saved in the browser (localStorage) for that video.
 - **Formats the browser can't play** (e.g. MPEG-2, some HEVC/ProRes): you see frames from the server instead of the video. Export works normally.
-- **Keys:** Space play/pause · I / O set start/end · ← → move the playhead (step 2) · Delete / arrows / Esc for the selected layer (step 3).
+- **Keys:** Space play/pause · I / O set start/end · A / R / J / K / U for Auto Clips · ← → move the playhead (step 2) · Delete / arrows / Esc for the selected layer (step 3).
 
 ## Layouts and facecam (Framing tab)
 
-Pick a layout card (red = facecam, green = game). Each slot is filled by a **region of your video**:
-drag the coloured boxes on the source player (label = move, corner = size). A box keeps the shape of
-its slot, so nothing is ever stretched. Click a box to select it: arrow keys move it by 0.5 %
-(`Shift` = 2 %), `+` / `-` make it bigger / smaller. "Reset crop" puts a box back to its default.
+Pick a layout card (red = facecam, green = game). Each slot is filled by a **region of your video**,
+a box on the source player. **Smaller box = bigger in the video**; each slot row shows the zoom
+("FACECAM 2.5× bigger").
+
+- **Smart start:** picking a layout with a FACECAM slot puts the pink box exactly on the webcam the
+  detector found (detection runs then if it hasn't yet). No webcam found: a small box on the left
+  middle and the hint "Drag the pink box onto the webcam". "🔍 Detect facecam" runs it again.
+- **Editing:** select a slot (click its box or its row). Drag inside the box to move it, drag any of
+  its **4 corners** to resize it, use the **mouse wheel** over it to zoom around its centre, or
+  **drag on an empty part of the picture** to draw a new box for that slot. Arrow keys move it by
+  0.5 % (`Shift` = 2 %), `+` / `-` resize it. "Reset crop" puts a box back to its default.
+- The source player has its own controls **below** the picture (play, time, scrubber, mute), so the
+  whole picture is free for the boxes. `Space` plays / pauses (not while typing in a box).
+- The **FACECAM box can be any shape**, so it can match the webcam exactly; it is cover-cropped into
+  its band. The other boxes keep their slot's shape, so nothing is ever stretched.
+- **Fit band to webcam** (on by default; Facecam + game, Big facecam): the split is set so the band
+  has the FACECAM box's shape – nothing of the webcam is cut (a 428×260 webcam → split 0.34).
+  Moving the split by hand turns it off; the band then cover-crops the box (bigger face, edges cut).
 
 | Layout | 9:16 | 1:1 / 16:9 |
 |---|---|---|
@@ -177,6 +192,122 @@ library, 400 from the API).
 5. **Tools:** find & replace, UPPERCASE, remove filler words (um, uh, matlab…), censor list (→ ****).
 6. **⬇ .srt / .vtt** for YouTube (not burned in). The export burns the captions in with libass, on top
    of everything, with the same lines and timing as the preview.
+
+## Auto Clips – find the best moments (Moments step)
+
+Upload a long video (a 2-hour stream, a podcast…), press **✨ Find best moments**, and the app suggests
+the best 50–60 s clips. Play each one and **Accept** or **Reject** it.
+
+**Settings:** clip length (min–max, 15–90 s, default 50–60) · number of clips (5 / 10 / 20) ·
+**Fast** (sound + picture only) or **Smart** (adds the transcript + AI ranking; the default when
+faster-whisper is installed) · content type (Gaming / Podcast / Vlog / Sports / Other – each has its own
+weights) · language · transcription model · search the whole video or only the selected part (the
+start / end on the timeline).
+
+**How it works**
+
+1. **Signals, every 0.5 s, for the whole video** (`app/moments/signals.py`). ffmpeg only *decodes*
+   (mono 8 kHz audio, and 2 frames/s at 64×36 grey, as raw bytes on a pipe); numpy does the maths, so it
+   behaves the same with FFmpeg 5.1 and 9.x. Loudness (RMS dB) and peaks compared with a rolling 60 s
+   median (shouting, hype, sudden sounds), scene changes (histogram change), motion, black frames and
+   silence. Cached in `storage/sources/<id>/signals.json` – never computed twice. For a 2-hour 1080p
+   video the picture pass is the slow part (it decodes every frame): roughly 3–8 minutes on a CPU.
+2. **Transcript (Smart only)** (`transcript.py`): the whole video is transcribed once with the normal
+   faster-whisper provider (word timestamps), in 10-minute pieces so memory stays small and the progress
+   is honest ("Transcribing 35%"). Cached in `storage/sources/<id>/transcript.json`; finished pieces are
+   kept, so a stopped job continues. On a CPU the `small` model needs very roughly 15–30 min per hour of
+   video, so the default model is **small on a GPU, base on the CPU**.
+3. **Text signals** (`text_signals.py`): hype words in English, Hinglish and Hindi
+   (`app/moments/hype_words.json` – edit it), laughter, exclamations, speaking speed, and where
+   sentences start and end.
+4. **Scoring** (`scoring.py`): every 0.5 s gets a score = the weighted mean of its signals (weights per
+   content type). A window of the target length slides over the video in 5 s steps. Its score = the
+   average + its best 20 % + a **hook** bonus (strong first ~5 s) + a bonus when the **peak comes before
+   ~70 %**; then multiplied by penalties for long silence, long parts without speech (Smart), black
+   frames, and starting / ending mid-sentence. The best windows are **snapped**: the start to a sentence
+   start or a quiet gap, the end to a sentence end or a quiet gap, keeping min ≤ length ≤ max. Moments
+   never overlap and are at least 10 s apart. The signal score (0–100) is relative to the best window
+   of the video (100 = its strongest part).
+5. **AI ranking (Smart, optional)** (`llm/`): only the **timestamped transcript text** of the best
+   ~3×N candidates is sent (never the video), in batches of 10. The AI returns JSON – score 0–100,
+   short title, a hook line for the top of the video, a one-line reason, a better start / end (±10 s)
+   and 3–5 hashtags. It is checked with Pydantic and cached (`storage/sources/<id>/llm_cache/`).
+   **Final score = 0.4 × signal + 0.6 × AI** (`mix` in weights.json). If the call fails, times out or
+   returns bad JSON, the signal score is used and a note says so in the UI.
+
+**Review:** the **hype graph** under the timeline shows the score over time (it follows the timeline's
+zoom); moments are coloured blocks (amber pending, green accepted, red rejected) – click one to open
+it. Each card has a thumbnail (the peak frame), title, time range + length, the 🔥 score, the reason,
+the AI hook + hashtags, and "Show transcript". **▶ Play** plays exactly that range and stops at the
+end. Drag the edges of the small timeline or use ±1 s; a length outside min–max shows a warning and is
+not saved. Filter All / Pending / Accepted / Rejected, sort by score or time. **+ Add moment** makes a
+manual clip at the player position; **Find more** finds the next best N and skips every existing
+moment (so also the rejected areas). Running **Find best moments** again keeps your accepted and manual
+moments.
+
+**Keys:** Space play / pause the selected moment · **A** accept · **R** reject · **J / K** previous /
+next · **U** undo (also Ctrl+Z) · Esc deselect. Ignored while typing in a box.
+
+Decisions are saved in `storage/sources/<id>/moments.json` and in the project (undo / redo /
+autosave). The last accepted moment also becomes the clip for Adjust → Export (until the Clips list
+of Part B).
+
+API:
+
+```
+GET   /api/moments/llm?count=10&max_len=60   provider, paid?, token / cost estimate (never the key)
+POST  /api/sources/{id}/moments              {min_len, max_len, count, mode, content_type, language,
+                                              model, use_ai, range_start, range_end} -> {id: job}
+GET   /api/sources/{id}/moments              settings, moments, curve (hype graph), note, running job
+PATCH /api/sources/{id}/moments/{moment_id}  {status: accepted|rejected|pending, start, end}
+POST  /api/sources/{id}/moments/more         {count?} -> {id: job}
+POST  /api/sources/{id}/moments/add          {start, end} -> the new moment
+```
+
+Everything is checked with Pydantic; mistakes are a 400 with a clear message (e.g. "The clip must be
+50–60 s long (this one is 72.0 s)").
+
+### AI provider (.env)
+
+Copy `.env.example` to `.env` (next to README.md). Real environment variables win over `.env`.
+
+| Variable | Default | |
+|---|---|---|
+| `LLM_PROVIDER` | `none` | `none` · `anthropic` · `openai` · `ollama` |
+| `LLM_MODEL` | anthropic: `claude-opus-5-5` · ollama: `llama3.1` | needed for openai |
+| `LLM_API_KEY` | | or `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`. Stays on the server, never sent to the browser |
+| `LLM_TIMEOUT` | 60 | seconds per AI request; then the signal score is used |
+| `OLLAMA_URL` | `http://localhost:11434` | local Ollama (free) |
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | any OpenAI-compatible server |
+
+`anthropic` uses the official SDK (`pip install anthropic`) with Anthropic's server-side fallback switched
+on (if the model declines, a fallback model answers in the same call). With a paid provider the
+settings panel shows the estimated tokens and cost before you start; prices are in
+`app/moments/llm/prices.json` (US $ per million tokens – add your model if it is missing).
+
+### Tuning the weights
+
+- `app/moments/weights.json` – per content type, how much each signal counts (`loud`, `level`, `peak`,
+  `scene`, `motion`, `hype`, `laugh`, `exclaim`, `rate`, `speech`); window settings (step, min gap, hook
+  seconds, peak-before, `min_score`); penalties; snapping distances; the signal / AI mix. It is read on
+  every run: change it and press **Find best moments** again – the signals and the transcript come from
+  the cache, so only the scoring runs.
+- `app/moments/hype_words.json` – the hype / laughter / exclamation words.
+- `storage/feedback.jsonl` – one line per accept / reject / undo, with the moment's signal values,
+  scores and penalties. To tune, compare the signal averages of accepted and rejected moments:
+
+```python
+import json, collections
+rows = [json.loads(l) for l in open("storage/feedback.jsonl", encoding="utf-8")]
+avg = collections.defaultdict(lambda: collections.defaultdict(list))
+for r in rows:
+    for k, v in (r["signals"] or {}).items():
+        avg[r["to"]][k].append(v)
+for status in ("accepted", "rejected"):
+    print(status, {k: round(sum(v) / len(v), 3) for k, v in avg[status].items()})
+```
+
+A signal that is clearly higher in accepted moments deserves more weight for that content type.
 
 ## Text and emoji
 
@@ -322,7 +453,8 @@ the client sends the lines already wrapped; times are source seconds; emoji are 
 `id` from `/api/layouts` (it must exist for the output format) · `split` within the layout's range ·
 a slot without a region gets a centred crop · `background` `blur`/`black` (Square game) ·
 `pip` `{corner, size 0.15–0.5, shape circle|rounded|rect}` (Facecam bubble) · `swap` true = bands
-upside down (Facecam + game, Big facecam; `split` is still the facecam band) · `blur_overlap` true =
+upside down (Facecam + game, Big facecam; `split` is still the facecam band) · `fit_facecam` true =
+the split comes from the facecam region's shape (`split` is ignored) · `blur_overlap` true =
 blur the webcam where it shows inside the game slot. `divider` null = no line. Each slot has one
 `segment` for now; Phase 3b adds other videos, in/out points and several segments per slot.
 
@@ -369,6 +501,7 @@ Split layout from the same video (portrait only). Leave these fields out and not
 | `facecam_box`, `game_box` | JSON `{"x":…,"y":…,"w":…,"h":…}`, fractions 0–1 of the source (missing = centred crop) |
 | `divider` / `divider_color` / `divider_px` | `on`\|`off` (default on) · `#RRGGBB` (white) · 0–12 (6) |
 | `blur_overlap` | `true` = blur the small webcam inside the game band |
+| `fit_band` | `true` = the split comes from `facecam_box`'s shape (nothing of the webcam is cut) |
 
 ```bash
 curl -F video=@stream.mp4 -F start=5 -F end=20 -F format=portrait   -F layout=facecam_top -F split=0.45   -F 'facecam_box={"x":0,"y":0.46,"w":0.23,"h":0.24}'   -F 'game_box={"x":0.25,"y":0,"w":0.575,"h":1}'   -F divider_px=6 -F blur_overlap=true   http://localhost:8000/api/clip
@@ -389,6 +522,9 @@ Bad values get a 400 with a clear message (e.g. `split must be between 0.25 and 
 | `CLIPPER_STORAGE` | `./storage` | where everything is kept |
 | `CLIPPER_ALL_TIERS_UNLOCKED` | true | false = Pro / Ultra overlay packs are locked |
 | `CLIPPER_CAPTIONS_PROVIDER` | local | transcription provider (local = faster-whisper) |
+| `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`, … | none | AI ranking for Auto Clips – see [AI provider](#ai-provider-env) |
+
+All of these can also go in a `.env` file next to README.md.
 
 ## Command line
 
@@ -420,7 +556,8 @@ Split layout (facecam + game from the same video). `--layout facecam_bottom` put
 python -m app.clipper stream.mp4 out.mp4 --start 5 --end 20 --layout facecam_top --split 0.45        --facecam-box 0,0.46,0.23,0.24 --game-box 0.25,0,0.575,1 --divider-px 6 --blur-overlap
 ```
 
-Also `--divider-color "#ff3d6e"`. Boxes are `x,y,w,h` fractions of the source.
+Also `--divider-color "#ff3d6e"` and `--fit-band` (the split follows the facecam box's shape).
+Boxes are `x,y,w,h` fractions of the source.
 
 `samples/` has a test logo and a 1080×1920 frame.
 
@@ -446,6 +583,19 @@ Windows `C:` escaping problems.
 pip install -r requirements-dev.txt
 pytest tests            # ~3 minutes: test videos made with ffmpeg, ~170 real renders, a Windows-voice
                         # speech file transcribed with the tiny model, and the JS caption logic run in Node
+```
+
+Auto Clips: `tests/test_moments.py` (a 6-minute video with 3 loud bursts and Windows-voice hype words:
+Fast / Smart mode, caching, a fake AI provider – no real API calls –, the API) and
+`tests/test_moments_browser.py`.
+
+The browser tests (`tests/test_browser.py`: smart start, corners, move, wheel, drawing a box, the
+preview; `tests/test_moments_browser.py`: Auto Clips cards, hype graph, play, filters, keys) need Playwright and its Chromium; without them it is skipped. On Windows:
+
+```powershell
+venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+venv\Scripts\python.exe -m playwright install chromium
+venv\Scripts\python.exe -m pytest tests\test_browser.py tests\test_moments_browser.py
 ```
 
 ## Going to production

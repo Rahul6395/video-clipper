@@ -1,18 +1,23 @@
 // Framing tab, layout part (Phase 3): layout picker, split / background / bubble / divider options,
 // the slot regions on the source player, the divider handle on the preview, and facecam detection.
 // Logo, frame and audio stay in adjust.js.
+//
+// Editing a slot box on the source: drag inside it to move it (once selected), drag any of the 4
+// corners to resize it, mouse wheel = bigger / smaller around its centre, and drag on an empty part
+// of the picture to draw a new box for the selected slot. The FACECAM box can be any shape; the
+// others keep their slot's shape. "Fit band to webcam" sets the split from the FACECAM box's shape.
 
 import { api } from '../api.js';
-import { Boxes } from '../boxes.js';
+import { Boxes, resizeBox } from '../boxes.js';
 import {
-  LAYOUTS, LAYOUT_DATA, dividerYs, fracAspect, layoutFromReframe, lockRegion, overlaps, regionOf, slotLabel, slotRects,
-  splitOf,
+  LAYOUTS, LAYOUT_DATA, dividerYs, fitSplit, fracAspect, freeShape, layoutFromReframe, lockRegion, overlaps, regionOf,
+  slotLabel, slotRects, splitOf, zoomOf,
 } from '../layouts.js';
 import { CFG, hasCamAndGame, newLayout } from '../project.js';
 import { outSize } from '../preview.js';
 import { $, buildSeg, clamp, setSeg, setVal, toast } from '../ui.js';
 
-let app = null, boxes = null, dragStart = null, optsSig = '';
+let app = null, boxes = null, dragStart = null, optsSig = '', drawing = null;
 const L = () => app.project.layout;
 const info = () => app.videoInfo();
 const outWH = () => { const i = info(); return outSize(app.project.output.format, i.width, i.height); };
@@ -26,7 +31,10 @@ export function selectRegion(name) {
 
 export function init(a) {
   app = a;
-  boxes = new Boxes($('#srcOv'), { onSelect: (id) => selectRegion(id.slice(2)), onDrag: drag });
+  boxes = new Boxes($('#srcOv'), { onSelect: (id) => selectRegion(id.slice(2)), onDrag: drag,
+                                   onWheel: (id, steps) => grow(id.slice(2), -steps * 0.06, `rwheel:${id}`),
+                                   corners: true });
+  $('#srcDraw').addEventListener('pointerdown', drawStart);
   // the divider between bands, dragged on the preview
   const h = document.createElement('div');
   h.className = 'split-handle hidden'; h.title = 'Drag to change the split'; h.id = 'splitHandle';
@@ -40,6 +48,12 @@ export function init(a) {
 export function relock(p) {
   const i = info(), [W, H] = outSize(p.output.format, i.width, i.height);
   if (!i.width) return;
+  // "Fit band to webcam": the split follows the FACECAM box's shape (before the other boxes are locked)
+  const lay = LAYOUTS[p.layout.id];
+  if (p.layout.fit && p.layout.regions.facecam) {
+    const S = fitSplit(lay, p.layout.regions.facecam, i.width, i.height, W, H);
+    if (S !== null) p.layout.split = Math.round(S * 10000) / 10000;
+  }
   for (const r of slotRects(p.layout, W, H)) {
     const reg = p.layout.regions[r.name];
     if (reg) p.layout.regions[r.name] = lockRegion(reg, r, i.width, i.height);
@@ -65,32 +79,108 @@ function setLayout(id) {
     p.layout = { ...newLayout(id), divider: old.divider, pip: old.pip, swap: !!old.swap, blurOverlap: !!old.blurOverlap };
     // keep the facecam / game crops the user already set up
     for (const s of lay.slots) if (old.regions[s.name] && !s.fit) p.layout.regions[s.name] = old.regions[s.name];
-    if (lay.facecam && app.session.facecam?.state === 'found' && !p.layout.regions.facecam) {
-      p.layout.regions.facecam = { ...app.session.facecam.box };
-    }
+    if (hasFacecamSlot(lay) && !p.layout.regions.facecam) smartStart(p);
     relock(p);
   });
+  // no detection yet for this video: run it now (its result moves the box if the user hasn't yet)
+  if (hasFacecamSlot(lay) && !app.session.facecam) detectFacecam(false);
+}
+
+const hasFacecamSlot = (lay) => lay.slots.some((s) => s.kind === 'facecam');
+
+/** A small webcam-shaped (4:3) box on the left middle: 25 % of the source width. */
+function smallDefaultBox() {
+  const i = info(), w = 0.25, h = Math.min(0.9, w * (i.width / i.height) * 0.75);
+  return { x: 0.01, y: (1 - h) / 2, w, h };
+}
+
+/**
+ * Smart start for the FACECAM box (inside store.set): exactly on the webcam the detector found, else a
+ * small box on the left middle with a hint. Never the "as large as possible" crop.
+ */
+function smartStart(p) {
+  const f = app.session.facecam;
+  if (f?.state === 'found') {
+    p.layout.regions.facecam = { ...f.box };
+    app.session.camAuto = false;
+    return;
+  }
+  p.layout.regions.facecam = smallDefaultBox();
+  app.session.camAuto = true;              // detection may still move it (until the user edits it)
+  if (f && f.state !== 'running') toast('Drag the pink box onto the webcam', 'info', 6000);
+}
+
+/** Detection finished: put the box on the webcam (when asked, or when the box is still our default). */
+function applyDetected(manual) {
+  const f = app.session.facecam, lay = LAYOUTS[L()?.id];
+  if (!lay || !hasFacecamSlot(lay)) return;
+  if (f.state === 'found' && (manual || app.session.camAuto || !L().regions.facecam)) {
+    app.session.camAuto = false;
+    app.store.set((p) => { p.layout.regions.facecam = { ...f.box }; relock(p); });
+  } else if (f.state !== 'found' && (app.session.camAuto || manual)) {
+    toast('Drag the pink box onto the webcam', 'info', 6000);
+  }
 }
 
 /* ---------------- region boxes on the source ---------------- */
-function drag(id, dx, dy, { resize, gesture, first }) {
+/** The box's shape to keep while resizing (w/h in fractions), or null when it can have any shape. */
+const ratioOf = (r) => { const i = info(); return freeShape(r) ? null : fracAspect(r, i.width, i.height); };
+
+/** Store a slot box (inside store.set). The FACECAM box changes the split when "Fit" is on. */
+function putRegion(p, name, box) {
+  p.layout.regions[name] = box;
+  if (name === 'facecam') { app.session.camAuto = false; relock(p); }
+}
+
+function drag(id, dx, dy, { corner, gesture, first }) {
   const name = id.slice(2), r = rects().find((x) => x.name === name);
   if (!r) return;
   const i = info();
   if (first) { dragStart = { ...regionOf(L(), r, i.width, i.height) }; return; }
-  const s = dragStart, ratio = fracAspect(r, i.width, i.height);
+  const s = dragStart;
   app.store.set((p) => {
-    let { x, y, w, h } = s;
-    if (!resize) {
-      x = clamp(s.x + dx, 0, 1 - w); y = clamp(s.y + dy, 0, 1 - h);
-    } else if (r.fit) {                      // a fitted slot can have any shape
-      w = clamp(s.w + dx, 0.05, 1 - x); h = clamp(s.h + dy, 0.05, 1 - y);
-    } else {                                 // a cover slot keeps the slot's shape (nothing gets stretched)
-      w = clamp(s.w + dx, 0.03, 1 - x); h = w / ratio;
-      if (y + h > 1) { h = 1 - y; w = h * ratio; }
-    }
-    p.layout.regions[name] = { x, y, w, h };
+    const box = corner ? resizeBox(s, corner, dx, dy, ratioOf(r))      // a corner: the opposite one stays put
+                       : { ...s, x: clamp(s.x + dx, 0, 1 - s.w), y: clamp(s.y + dy, 0, 1 - s.h) };
+    putRegion(p, name, box);
   }, { key: gesture });
+}
+
+/** Bigger (amount > 0) or smaller around the box's centre: + / - keys and the mouse wheel. */
+function grow(name, amount, key) {
+  const r = rects().find((x) => x.name === name); if (!r) return;
+  const i = info(), cur = regionOf(L(), r, i.width, i.height);
+  const k = 1 + amount, ratio = cur.w / cur.h;
+  let w = clamp(cur.w * k, 0.02, 1), h = w / ratio;
+  if (h > 1) { h = 1; w = h * ratio; }
+  const box = { x: clamp(cur.x + (cur.w - w) / 2, 0, 1 - w), y: clamp(cur.y + (cur.h - h) / 2, 0, 1 - h), w, h };
+  app.store.set((p) => putRegion(p, name, box), { key });
+}
+
+/* ---- drawing a new box: drag on an empty part of the source while a slot is selected ---- */
+function drawStart(e) {
+  const name = app.session.selRegion, r = rects().find((x) => x.name === name);
+  if (e.button !== 0 || !r) return;
+  e.preventDefault();
+  const pad = $('#srcDraw'), ov = $('#srcOv').getBoundingClientRect();
+  const fx = clamp((e.clientX - ov.left) / ov.width, 0, 1), fy = clamp((e.clientY - ov.top) / ov.height, 0, 1);
+  const shape = document.createElement('div'); shape.className = 'draw-rect'; pad.appendChild(shape);
+  drawing = { box: null };
+  pad.setPointerCapture(e.pointerId);
+  const move = (ev) => {
+    const dx = (ev.clientX - ov.left) / ov.width - fx, dy = (ev.clientY - ov.top) / ov.height - fy;
+    const corner = (dy < 0 ? 'n' : 's') + (dx < 0 ? 'w' : 'e');
+    drawing.box = resizeBox({ x: fx, y: fy, w: 0, h: 0 }, corner, dx, dy, ratioOf(r));
+    const b = drawing.box;
+    Object.assign(shape.style, { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` });
+  };
+  const up = (ev) => {
+    pad.removeEventListener('pointermove', move); pad.removeEventListener('pointerup', up); pad.removeEventListener('pointercancel', up);
+    shape.remove();
+    const b = drawing.box, moved = Math.hypot((ev.clientX - ov.left) / ov.width - fx, (ev.clientY - ov.top) / ov.height - fy);
+    drawing = null;
+    if (b && moved > 0.01) app.store.set((p) => putRegion(p, name, b));   // a click (no drag) draws nothing
+  };
+  pad.addEventListener('pointermove', move); pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
 }
 
 export function onKey(e) {
@@ -99,21 +189,14 @@ export function onKey(e) {
   if (e.key === 'Escape') { selectRegion(null); return true; }
   const step = e.shiftKey ? 0.02 : 0.005;        // 0.5 % of the video, Shift = 2 %
   const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
-  const grow = { '+': 1, '=': 1, '-': -1, _: -1 }[e.key];          // + / - resize (= and _ : same keys without Shift)
-  if (!d && !grow) return false;
+  const sizeKey = { '+': 1, '=': 1, '-': -1, _: -1 }[e.key];       // + / - resize (= and _ : same keys without Shift)
+  if (!d && !sizeKey) return false;
   e.preventDefault();
   const r = rects().find((x) => x.name === name); if (!r) return false;
+  if (sizeKey) { grow(name, sizeKey * step * 4, `rnudge:${name}`); return true; }   // keeps the box's shape
   const i = info(), cur = regionOf(L(), r, i.width, i.height);
   app.store.set((p) => {
-    if (d) {
-      p.layout.regions[name] = { ...cur, x: clamp(cur.x + d[0], 0, 1 - cur.w), y: clamp(cur.y + d[1], 0, 1 - cur.h) };
-      return;
-    }
-    // bigger / smaller around the centre; lockRegion keeps the slot's shape and the box inside the video
-    const k = 1 + grow * step * 4, w = clamp(cur.w * k, 0.03, 1), h = cur.h * (w / cur.w);
-    const box = { x: cur.x + (cur.w - w) / 2, y: cur.y + (cur.h - h) / 2, w, h };
-    p.layout.regions[name] = r.fit ? { ...box, x: clamp(box.x, 0, 1 - w), y: clamp(box.y, 0, 1 - Math.min(h, 1)), h: Math.min(h, 1) }
-                                   : lockRegion(box, r, i.width, i.height);
+    putRegion(p, name, { ...cur, x: clamp(cur.x + d[0], 0, 1 - cur.w), y: clamp(cur.y + d[1], 0, 1 - cur.h) });
   }, { key: `rnudge:${name}` });
   return true;
 }
@@ -130,7 +213,8 @@ function dragSplit(e, handle) {
   const move = (ev) => {
     const b = clamp((ev.clientY - ov.top) / ov.height, 0, 1);
     const S = clamp(inverted ? 1 - b : b, lay.split.min, lay.split.max);
-    app.store.set((p) => { p.layout.split = Math.round(S * 1000) / 1000; relock(p); }, { key: gesture });
+    // a split set by hand: "Fit band to webcam" goes off (cover-crop then zooms in further)
+    app.store.set((p) => { p.layout.fit = false; p.layout.split = Math.round(S * 1000) / 1000; relock(p); }, { key: gesture });
   };
   const up = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', up); };
   handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', up);
@@ -156,11 +240,12 @@ export async function detectFacecam(manual = false) {
     s.facecam = j.result.found ? { state: 'found', box: j.result.box, confidence: j.result.confidence, answered: false }
                                : { state: 'none' };
     if (j.result.found && s.tab !== 'framing') toast('A camera was found – see the Framing tab.', 'info');
-    if (!j.result.found && manual) toast('No camera found. You can drag the FACECAM box yourself.', 'warn', 5000);
+    if (!j.result.found && manual) toast('No camera found. Drag the pink box onto the webcam.', 'warn', 5000);
   } catch (e) {
     s.facecam = { state: 'error', error: e.message };
     if (manual) toast(`Facecam detection failed: ${e.message}`, 'err');
   }
+  applyDetected(manual);
   app.render();
 }
 
@@ -181,9 +266,10 @@ function answer(kind) {
       const id = LAYOUTS.facecam_game.formats.includes(p.output.format) ? 'facecam_game' : 'facecam_pip';
       p.layout = { ...newLayout(id), divider: p.layout.divider, pip: p.layout.pip };
     }
-    p.layout.regions.facecam = { ...box };
-    relock(p);      // only webcam pixels, in the slot's shape
+    p.layout.regions.facecam = { ...box };     // exactly the webcam (any shape)
+    relock(p);
   });
+  s.camAuto = false;
   if (kind === 'adjust') {
     selectRegion('facecam');
     toast('Drag the FACECAM box on the source (corner = size). Arrow keys move it.', 'info', 6000);
@@ -247,6 +333,7 @@ function renderBanner() {
 function renderOptions() {
   const p = app.project, lay = LAYOUTS[p.layout.id], box = $('#layOpts'), Lx = p.layout;
   const rs = rects(), bands = dividerYs(rs, outWH()[1]).length > 0;
+  const canFit = lay.split && lay.slots.some((s) => s.kind === 'facecam' && s.h === 'S');
   const sig = [lay.id, !!lay.split, !!lay.backgrounds, !!lay.pip, bands, Lx.divider.on, rs.map((r) => r.name).join(',')].join('|');
   if (sig !== optsSig) {
     optsSig = sig;
@@ -254,7 +341,9 @@ function renderOptions() {
     if (lay.split) h += `<div class="field"><label class="lbl">Facecam band <span class="val" id="loSplitV"></span></label>
       <div class="row"><input id="loSplit" type="range" min="${lay.split.min * 100}" max="${lay.split.max * 100}" step="1" style="flex:1">
       ${lay.swap ? '<button class="btn sm" id="loSwap" title="Facecam band and game band change places">⇅ Swap</button>' : ''}</div>
-      <div class="hint">Or drag the line on the preview.</div></div>`;
+      <div class="hint">Or drag the line on the preview.</div>
+      ${canFit ? `<label class="check" style="margin-top:6px"><input id="loFit" type="checkbox"> Fit band to webcam</label>
+      <div class="hint">The band takes the FACECAM box's shape, so none of the webcam is cut. Moving the split by hand turns it off.</div>` : ''}</div>`;
     if (hasCamAndGame(lay)) h += `<div class="field"><div class="notice warn hidden" id="loOverlap">
       The GAME box also shows the small webcam, so it will be in the video twice.</div>
       <label class="check"><input id="loBlurOv" type="checkbox"> Blur the small webcam inside the game band</label></div>`;
@@ -267,11 +356,15 @@ function renderOptions() {
     if (bands) h += `<div class="field"><label class="check"><input id="loDiv" type="checkbox"> Line between the bands</label>
       ${Lx.divider.on ? `<div class="grid2" style="margin-top:8px"><div><label class="lbl">Colour</label><input id="loDivC" type="color"></div>
       <div><label class="lbl">Width (px)</label><input id="loDivW" type="number" min="0" max="${LAYOUT_DATA.divider.width_max}" step="1"></div></div>` : ''}</div>`;
-    h += `<span class="lbl">What fills each slot – drag the boxes on the source</span><div id="loSlots"></div>`;
+    h += `<span class="lbl">What fills each slot – drag the boxes on the source</span><div id="loSlots"></div>
+      <div class="hint">Smaller box = bigger in the video. Select a slot, then drag on the source to draw its box.
+      Corners resize, the mouse wheel zooms.</div>`;
     box.innerHTML = h;
 
     const set = (fn, key) => app.store.set((x) => { fn(x); relock(x); }, { key });
-    $('#loSplit')?.addEventListener('input', (e) => set((x) => { x.layout.split = e.target.value / 100; }, 'losplit'));
+    // a split set by hand turns "Fit band to webcam" off
+    $('#loSplit')?.addEventListener('input', (e) => set((x) => { x.layout.fit = false; x.layout.split = e.target.value / 100; }, 'losplit'));
+    $('#loFit')?.addEventListener('change', (e) => set((x) => { x.layout.fit = e.target.checked; }));
     // swap: only the band order changes; the split (facecam band height) and both crops stay
     $('#loSwap')?.addEventListener('click', () => set((x) => { x.layout.swap = !x.layout.swap; }));
     $('#loBlurOv')?.addEventListener('change', (e) => set((x) => { x.layout.blurOverlap = e.target.checked; }));
@@ -296,6 +389,7 @@ function renderOptions() {
     setVal($('#loSize'), Math.round(Lx.pip.size * 100)); $('#loSizeV').textContent = `${Math.round(Lx.pip.size * 100)}%`;
   }
   const dv = $('#loDiv'); if (dv) dv.checked = Lx.divider.on;
+  const fit = $('#loFit'); if (fit) fit.checked = !!Lx.fit;
   $('#loSwap')?.classList.toggle('on', !!Lx.swap);
   if (hasCamAndGame(lay)) {
     const i = info(), hit = i.width ? Object.keys(overlaps(Lx, rs, i.width, i.height)).length > 0 : false;
@@ -311,7 +405,9 @@ function renderOptions() {
     const row = document.createElement('div');
     row.className = 'slot-row' + (app.session.selRegion === r.name ? ' sel' : '');
     row.innerHTML = `<span class="dot" style="background:${LAYOUT_DATA.kinds[r.kind].color}"></span><span class="nm"></span>`;
-    row.querySelector('.nm').textContent = slotLabel(r);
+    const iv = info();
+    const z = iv.width ? zoomOf(r, regionOf(Lx, r, iv.width, iv.height), iv.width, iv.height) : 0;
+    row.querySelector('.nm').textContent = slotLabel(r) + (z ? ` ${z.toFixed(1)}× ${z >= 1 ? 'bigger' : 'smaller'}` : '');
     if (r.kind === 'facecam') {
       const d = document.createElement('button');
       d.className = 'btn sm'; d.textContent = f?.state === 'running' ? '🔍 …' : '🔍 Detect facecam';
@@ -356,6 +452,8 @@ export function frame(srcRect, pvRect) {
   if (!p?.layout) return;
   const i = info(), rs = rects();
   boxes.place(srcRect);
+  // drawing a new box is possible while a slot is selected in this tab
+  $('#srcDraw').classList.toggle('on', !!srcRect && app.session.tab === 'framing' && app.session.selRegion !== null);
   boxes.sync(srcRect && i.width ? rs.map((r) => {
     const reg = regionOf(p.layout, r, i.width, i.height);
     return { id: `r:${r.name}`, name: slotLabel(r), ...reg, color: LAYOUT_DATA.kinds[r.kind].color };

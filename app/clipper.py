@@ -46,7 +46,7 @@ def cli_layout(a):
     from pydantic import ValidationError
     try:
         d = simple_layout(a.layout, a.split, a.facecam_box, a.game_box, None, a.divider_color, a.divider_px,
-                          a.blur_overlap)
+                          a.blur_overlap, a.fit_band)
     except ValueError as e:
         raise ClipError(str(e))
     if d is None:
@@ -89,6 +89,8 @@ if __name__ == "__main__":
     ap.add_argument("--divider-px", type=float, help="line between the bands, 0-12 px (0 = no line)")
     ap.add_argument("--divider-color", help="#RRGGBB (default white)")
     ap.add_argument("--blur-overlap", action="store_true", help="blur the small webcam inside the game band")
+    ap.add_argument("--fit-band", action="store_true",
+                    help="set the split from the facecam box's shape, so none of the webcam is cut")
     ap.add_argument("--print-cmd", action="store_true",
                     help="only print the ffmpeg command (layer PNGs are written next to the output)")
     a = ap.parse_args()

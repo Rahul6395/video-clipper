@@ -4,8 +4,11 @@
 //   store.set(p => { l.x = .5 }, { key: 'drag:7' })  // same key within 1 s = one undo step (drags, sliders)
 //   store.set(p => { ... }, { history: false })      // no undo step (e.g. upload info)
 //   store.undo(); store.redo(); store.subscribe(fn)
+//
+// normalize(next, prev): optional, runs after every set() and replace() on the new state, so
+// things that belong together stay in step (see clips.js). Its changes are part of the same undo step.
 
-export function createStore(initial, { limit = 50 } = {}) {
+export function createStore(initial, { limit = 50, normalize = null } = {}) {
   let state = initial;
   let past = [], future = [];
   let lastKey = null, lastTime = 0;
@@ -19,6 +22,7 @@ export function createStore(initial, { limit = 50 } = {}) {
       const draft = structuredClone(state);
       const r = fn(draft);
       const next = r === undefined ? draft : r;
+      normalize?.(next, state);
       if (history) {
         const now = performance.now();
         const sameGesture = key && key === lastKey && now - lastTime < 1000;
@@ -50,6 +54,7 @@ export function createStore(initial, { limit = 50 } = {}) {
 
     /** Load a whole new project (clears the history). */
     replace(next) {
+      if (next) normalize?.(next, null);
       state = next; past = []; future = []; lastKey = null;
       emit('replace');
     },

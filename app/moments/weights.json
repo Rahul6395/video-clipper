@@ -1,0 +1,51 @@
+{
+  "_help": [
+    "How Auto Clips scores a moment. Change the numbers, save, and run 'Find best moments' again",
+    "(the signals and the transcript are cached, so only the scoring runs again).",
+    "Signals (each is 0..1 for every 0.5 s of the video):",
+    "  loud      = louder than the last 60 s (rolling median)    level  = loud compared with the whole video",
+    "  peak      = sudden sound (short peak above its median)    scene  = a scene change / cut",
+    "  motion    = a lot of movement in the picture              hype   = hype words (hype_words.json)",
+    "  laugh     = laughter words                                exclaim = '!' or exclamation words",
+    "  rate      = fast speaking                                 speech = someone is speaking",
+    "Each content type gives every signal a weight (0 = ignore it). Signals that need the transcript",
+    "(hype, laugh, exclaim, rate, speech) are 0 in Fast mode.",
+    "Window: hook = best signal in the first hook_seconds, peak_before = the peak should come before this",
+    "part of the clip (0.7 = 70 %). Penalties multiply (0.6 * 50 % silence = 30 % off; silence = long quiet parts, black = black",
+    "frames, no_speech = long parts where nobody talks (Smart only), mid_sentence = the clip starts or",
+    "ends inside a sentence).",
+    "min_score: moments with a lower signal score (0-100) are not suggested.",
+    "mix: final score = signal * signal_score + ai * ai_score (Smart mode with an AI provider)."
+  ],
+  "content_types": {
+    "gaming": {"loud": 1.0, "level": 0.4, "peak": 0.8, "scene": 0.3, "motion": 0.5, "hype": 1.0, "laugh": 0.6, "exclaim": 0.6, "rate": 0.4, "speech": 0.2},
+    "podcast": {"loud": 0.5, "level": 0.3, "peak": 0.3, "scene": 0.1, "motion": 0.1, "hype": 0.9, "laugh": 1.0, "exclaim": 0.6, "rate": 0.6, "speech": 0.6},
+    "vlog": {"loud": 0.5, "level": 0.3, "peak": 0.4, "scene": 0.6, "motion": 0.6, "hype": 0.8, "laugh": 0.7, "exclaim": 0.6, "rate": 0.4, "speech": 0.4},
+    "sports": {"loud": 1.0, "level": 0.6, "peak": 1.0, "scene": 0.5, "motion": 0.8, "hype": 0.8, "laugh": 0.2, "exclaim": 0.7, "rate": 0.5, "speech": 0.1},
+    "other": {"loud": 0.8, "level": 0.4, "peak": 0.6, "scene": 0.4, "motion": 0.4, "hype": 0.8, "laugh": 0.6, "exclaim": 0.5, "rate": 0.4, "speech": 0.3}
+  },
+  "window": {
+    "step_seconds": 5,
+    "min_gap_seconds": 10,
+    "hook_seconds": 5,
+    "peak_before": 0.7,
+    "base": 1.0,
+    "hook": 0.5,
+    "peak_position": 0.25,
+    "min_score": 25
+  },
+  "penalties": {
+    "silence": 0.6,
+    "no_speech": 0.2,
+    "silence_run_seconds": 3,
+    "black": 0.8,
+    "mid_sentence": 0.15
+  },
+  "snap": {
+    "start_before_seconds": 4,
+    "start_after_seconds": 1,
+    "end_seconds": 6
+  },
+  "mix": {"signal": 0.4, "ai": 0.6},
+  "ai": {"candidates_per_clip": 3, "batch_size": 10, "max_shift_seconds": 10, "timeout_seconds": 60}
+}

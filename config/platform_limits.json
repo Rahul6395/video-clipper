@@ -1,0 +1,37 @@
+{
+  "_help": [
+    "Limits for the Publish Kit. Platforms change their rules: edit this file, no code change is needed.",
+    "Characters are counted as people see them (an emoji = 1).",
+    "Values marked in _check were not in the spec: please check them against the platform's current rules."
+  ],
+  "_check": ["tiktok.caption_max", "facebook.caption_max", "facebook.hashtags_max"],
+  "youtube": {
+    "label": "YouTube Shorts",
+    "title_max": 100,
+    "title_visible": 40,
+    "description_max": 5000,
+    "tags_total_max": 500,
+    "tags_min": 5,
+    "tags_max": 10,
+    "hashtags_min": 3,
+    "hashtags_max": 5,
+    "hashtags_hard_max": 15,
+    "always_hashtags": ["#shorts"]
+  },
+  "instagram": {"label": "Instagram Reels", "caption_max": 2200, "hashtags_max": 5},
+  "tiktok": {"label": "TikTok", "caption_max": 4000, "hashtags_max": 5},
+  "facebook": {"label": "Facebook Reels", "caption_max": 2200, "hashtags_max": 5},
+  "kit": {
+    "hooks": 5,
+    "hook_words_max": 8,
+    "hook_chars_max": 40,
+    "titles": 5,
+    "description_min": 150,
+    "description_max": 500,
+    "thumbnail_texts": 3,
+    "thumbnail_words_min": 2,
+    "thumbnail_words_max": 4,
+    "thumbnail_chars_max": 30
+  },
+  "thumbnail": {"jpg_max_mb": 2}
+}

@@ -1,0 +1,39 @@
+{
+  "_help": [
+    "Words and phrases that make a moment exciting. Edit freely: lowercase, one entry per word or phrase.",
+    "A phrase with several words only counts when they are spoken one after the other.",
+    "Punctuation is ignored. Hindi can be written in Latin letters (Hinglish) or in Devanagari.",
+    "weight: how much one match counts (1 = normal)."
+  ],
+  "hype": {
+    "weight": 1.0,
+    "en": [
+      "oh my god", "omg", "no way", "what", "what the", "wtf", "bro", "dude", "let's go", "lets go", "let's goo",
+      "holy", "holy shit", "insane", "crazy", "unbelievable", "are you kidding", "are you serious", "clutch",
+      "yes", "yesss", "wow", "whoa", "damn", "oh no", "no no no", "run", "go go go", "get him", "i can't believe",
+      "did you see that", "look at that", "what just happened", "massive", "huge", "sick", "epic", "goal",
+      "boom", "nice", "gg", "ez", "rip", "help", "wait wait", "hold on", "watch this", "oh shit"
+    ],
+    "hinglish": [
+      "kya", "kya baat hai", "kya scene hai", "bhai", "bhai bhai", "arre", "are yaar", "arre yaar", "yaar",
+      "oh bhai", "kya kar diya", "kya hua", "mast", "zabardast", "jhakaas", "bawaal", "bhayankar", "pagal",
+      "chal", "chalo", "bas kar", "ruk", "ruko", "dekh", "dekho", "maar", "maar diya", "khatam", "gaya",
+      "bach gaya", "op", "ekdum", "kamaal", "kamaal hai", "sahi hai", "bhagg", "bhaag", "oye", "abe"
+    ],
+    "hindi": [
+      "क्या", "भाई", "अरे", "यार", "अरे यार", "क्या बात है", "मस्त", "ज़बरदस्त", "जबरदस्त", "कमाल",
+      "पागल", "भयंकर", "रुक", "रुको", "देख", "देखो", "मार", "मार दिया", "खत्म", "बच गया", "चलो", "ओए", "अबे"
+    ]
+  },
+  "laughter": {
+    "weight": 1.0,
+    "words": ["haha", "hahaha", "hahahaha", "lol", "lmao", "lmfao", "rofl", "hehe", "hehehe", "xd", "😂", "🤣",
+              "[laughter]", "(laughs)", "laughs", "laughing", "हाहा", "हाहाहा", "हा हा"]
+  },
+  "exclamations": {
+    "weight": 1.0,
+    "words": ["oh", "ah", "ahh", "aah", "argh", "ugh", "yay", "woo", "wooo", "woah", "hey", "ooh", "oof", "ouch",
+              "अरे", "ओह", "वाह", "उफ़"],
+    "_note": "A word that ends with '!' also counts as an exclamation."
+  }
+}

@@ -85,6 +85,8 @@ class SourceStore:
         """What the API returns about a source."""
         keys = ("id", "filename", "size", "chunk_size", "total_chunks", "status", "info")
         out = {k: meta.get(k) for k in keys}
+        # credit fields for the Publish Kit ("🎥 Credit: {streamer} – {source_link}")
+        out["streamer"], out["source_link"] = meta.get("streamer", ""), meta.get("source_link", "")
         out["received"] = sorted(meta.get("received", []))
         out["received_bytes"] = meta.get("received_bytes", 0)
         return out
@@ -187,6 +189,10 @@ class SourceStore:
     def get(self, sid: str) -> dict:
         return self._read(sid)
 
+    def folder(self, sid: str) -> Path:
+        """storage/sources/<id>/ (checked id). Caches like signals.json live here."""
+        return self._dir(sid)
+
     def ready(self, sid: str) -> tuple[Path, dict]:
         """(video path, meta) of a completely uploaded source. Marks it as recently used."""
         meta = self._read(sid)
@@ -221,6 +227,13 @@ class SourceStore:
                 return out
         tmp.unlink(missing_ok=True)
         raise SourceError("Could not read a frame at this time", 500)
+
+    def set_fields(self, sid: str, fields: dict) -> dict:
+        """Save extra fields of a source (e.g. streamer / source_link for the credit line)."""
+        meta = self._read(sid)
+        meta.update(fields)
+        self._write(sid, meta)
+        return self.public(meta)
 
     def delete(self, sid: str) -> None:
         if ID_RE.fullmatch(sid or ""):

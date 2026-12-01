@@ -1,4 +1,4 @@
-// App start-up and the wizard: 1 Source -> 2 Moments -> 3 Adjust -> 4 Export.
+// App start-up and the wizard: 1 Source -> 2 Moments -> 3 Adjust -> 4 Publish -> 5 Export.
 //
 // Two kinds of state:
 //   store   = the project (undo/redo, autosave): times, framing, layers…
@@ -6,6 +6,8 @@
 
 import { api } from './api.js';
 import { Media } from './media.js';
+import { frameSrcBar, initSrcBar } from './srcbar.js';
+import { info as clipInfo, normalize as normalizeClips } from './clips.js';
 import { CFG, saveProject, setConfig } from './project.js';
 import { createStore } from './store.js';
 import { loadLayouts } from './layouts.js';
@@ -14,12 +16,14 @@ import { $, $$, debounce, isTyping, toast } from './ui.js';
 import * as stepSource from './steps/source.js';
 import * as stepMoments from './steps/moments.js';
 import * as stepAdjust from './steps/adjust.js';
+import * as stepPublish from './steps/publish.js';
 import * as stepExport from './steps/export.js';
 
-const STEPS = { 1: stepSource, 2: stepMoments, 3: stepAdjust, 4: stepExport };
+const STEPS = { 1: stepSource, 2: stepMoments, 3: stepAdjust, 4: stepPublish, 5: stepExport };
+const LAST = 5;
 
 export const app = {
-  store: createStore(null),
+  store: createStore(null, { normalize: normalizeClips }),   // clips.js keeps the clips in step
   session: {
     selected: null,      // selected layer id (Layers tab)
     selText: null,       // selected text id (Text tab)
@@ -32,6 +36,7 @@ export const app = {
     info: null,          // server video info {width, height, duration, fps, has_audio}
     upload: { state: 'idle', sent: 0, total: 0, speed: 0, eta: Infinity, error: null },
     stopAtEnd: false,    // "Play clip" / preview play stop at the clip end
+    stopAt: null,        // stop the player at this time (playing one suggested moment)
   },
   media: null,
   get project() { return this.store.get(); },
@@ -62,6 +67,7 @@ export const app = {
     if (step > this.session.step && !this.canEnter(step)) return;
     this.media?.pause();
     this.session.stopAtEnd = false;
+    this.session.stopAt = null;
     this.session.step = step;
     this.session.reached = Math.max(this.session.reached, step);
     this.persist();
@@ -70,6 +76,7 @@ export const app = {
   },
 
   render() {
+    if (this.project) clipInfo.video = this.videoInfo();   // clips.js places the hook text with it
     renderChrome();
     STEPS[this.session.step].render?.(this);
   },
@@ -101,9 +108,9 @@ function renderChrome() {
 
   // footer
   $('#backBtn').disabled = s.step === 1;
-  $('#nextBtn').classList.toggle('hidden', s.step === 4);
+  $('#nextBtn').classList.toggle('hidden', s.step === LAST);
   $('#nextBtn').disabled = !app.stepReady(s.step);
-  $('#nextBtn').textContent = { 1: 'Choose moments →', 2: 'Adjust →', 3: 'Export →' }[s.step] || 'Next →';
+  $('#nextBtn').textContent = { 1: 'Choose moments →', 2: 'Adjust →', 3: 'Publish →', 4: 'Export →' }[s.step] || 'Next →';
   $('#footMsg').textContent = STEPS[s.step].footer?.(app) || '';
 }
 
@@ -133,6 +140,7 @@ async function boot() {
   // text fonts load in the background; re-measure the texts when each one arrives
   loadFonts(() => app.render()).catch(() => toast('Could not load the text fonts', 'err'));
   app.media = new Media({ video: $('#srcVideo'), img: $('#srcFrames'), badge: $('#stageBadge'), empty: $('#stageEmpty') });
+  initSrcBar(app.media);
 
   // autosave: the project + which step was reached, keyed by the server source id
   app.persist = debounce(() => {
@@ -161,7 +169,12 @@ async function boot() {
     if (p && s.stopAtEnd && !app.media.paused && app.media.time >= p.end) {
       app.media.pause(); app.media.seek(p.end); s.stopAtEnd = false;
     }
+    // "▶ Play" on a suggested moment stops at that moment's end
+    if (s.stopAt != null && !app.media.paused && app.media.time >= s.stopAt) {
+      app.media.pause(); app.media.seek(s.stopAt); s.stopAt = null; app.render();
+    }
     STEPS[s.step].frame?.(app);
+    frameSrcBar(app.media);
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);

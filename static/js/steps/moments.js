@@ -1,7 +1,9 @@
 // Step 2 – Moments: choose start / end with the player, the number boxes, I / O keys,
-// and the zoomable timeline (thumbnails from the server).
+// and the zoomable timeline (thumbnails from the server). Auto Clips (✨ Find best moments) is in
+// ../moments-ai.js.
 
 import { api } from '../api.js';
+import * as autoClips from '../moments-ai.js';
 import { Timeline } from '../timeline.js';
 import { $, clamp, fmtTime, setVal } from '../ui.js';
 
@@ -30,6 +32,7 @@ export function init(app) {
   $('#setStart').onclick = () => setStart(app, app.media.time);
   $('#setEnd').onclick = () => setEnd(app, app.media.time);
   $('#playClip').onclick = () => playClip(app);
+  autoClips.init(app, tl);
 }
 
 const snap = (t) => Math.round(t * 10) / 10;
@@ -78,15 +81,18 @@ export function render(app) {
     tl.fit();
   }
   tl.dirty = true;
+  autoClips.render();
 }
 
 export function frame(app) {
   if (!app.project) return;
   tl.draw();
   $('#tlZoomLabel').textContent = tl.zoomLabel();
+  autoClips.frame();
 }
 
 export function onKey(e, app) {
+  if (autoClips.onKey(e)) return;
   const m = app.media;
   if (e.key === ' ') {
     if (/BUTTON|VIDEO|A/.test(document.activeElement.tagName)) return;   // they handle Space themselves

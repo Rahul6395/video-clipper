@@ -365,6 +365,7 @@ class LayoutSpec(Strict):
     pip: Optional[Pip] = None
     swap: bool = False            # bands upside down (facecam <-> game); the split keeps its meaning
     blur_overlap: bool = False    # blur the small webcam where it shows inside the game slot
+    fit_facecam: bool = False     # "Fit band to webcam": the split comes from the facecam region's shape
 
     @model_validator(mode="after")
     def _check(self):
@@ -389,6 +390,8 @@ class LayoutSpec(Strict):
             raise ValueError(f"layout '{self.id}' can't be swapped (only: "
                              f"{', '.join(l['id'] for l in LAYOUT_DATA['layouts'] if l.get('swap'))})")
         kinds = {s["kind"] for s in lay["slots"]}
+        if self.fit_facecam and not any(s["kind"] == "facecam" and s.get("h") == "S" for s in lay["slots"]):
+            raise ValueError(f"fit_facecam needs a layout with a facecam band ('{self.id}' has none)")
         if self.blur_overlap and not {"facecam", "game"} <= kinds:
             raise ValueError(f"blur_overlap needs a layout with a facecam and a game slot ('{self.id}' has none)")
         return self
@@ -405,7 +408,7 @@ class LayoutSpec(Strict):
             divider_width=self.divider.width if self.divider else 0, background=self.background,
             pip_corner=self.pip.corner if self.pip else None, pip_size=self.pip.size if self.pip else None,
             pip_shape=self.pip.shape if self.pip else None,
-            swap=self.swap, blur_overlap=self.blur_overlap,
+            swap=self.swap, blur_overlap=self.blur_overlap, fit_facecam=self.fit_facecam,
         )
 
 
@@ -438,13 +441,15 @@ def parse_box(name: str, value) -> Optional[dict]:
 
 def simple_layout(layout: str = "full", split: Optional[float] = None, facecam_box=None, game_box=None,
                   divider: Optional[bool] = None, divider_color: Optional[str] = None,
-                  divider_px: Optional[float] = None, blur_overlap: bool = False) -> Optional[dict]:
+                  divider_px: Optional[float] = None, blur_overlap: bool = False,
+                  fit_band: bool = False) -> Optional[dict]:
     """
     The flat options -> the "layout" part of a RenderSpec (a dict), or None for "full" (the old
     format + mode reframe, exactly as before). Raises ValueError with a message for the user.
       layout        full | facecam_top | facecam_bottom (= facecam_game with swap)
       split         the FACECAM band height, 0.25-0.60 of the output (default from layouts.json)
       divider       line between the bands on/off (default: layouts.json), colour #RRGGBB, 0-12 px
+      fit_band      the split is worked out from facecam_box's shape (split is then ignored)
     """
     if layout not in SIMPLE_LAYOUTS:
         raise ValueError(f"layout must be one of: {', '.join(SIMPLE_LAYOUTS)}")
@@ -454,10 +459,14 @@ def simple_layout(layout: str = "full", split: Optional[float] = None, facecam_b
                                ("divider_color", divider_color), ("divider_px", divider_px)) if v is not None]
         if blur_overlap:
             used.append("blur_overlap")
+        if fit_band:
+            used.append("fit_band")
         if used:
             raise ValueError(f"{', '.join(used)} only work with layout=facecam_top or facecam_bottom")
         return None
     lid, swap = SIMPLE_LAYOUTS[layout]
+    if fit_band and not fc:
+        raise ValueError("fit_band needs facecam_box (the band takes the box's shape)")
     sp = LAYOUTS[lid]["split"]
     if split is not None and not sp["min"] <= split <= sp["max"]:
         raise ValueError(f"split must be between {sp['min']} and {sp['max']} (the facecam band height)")
@@ -469,8 +478,14 @@ def simple_layout(layout: str = "full", split: Optional[float] = None, facecam_b
     on = _DIV["default_on"] if divider is None else divider
     width = _DIV["default_width"] if divider_px is None else divider_px
     slots = {name: {"segments": [{"region": box}]} for name, box in (("facecam", fc), ("game", gm)) if box}
-    return {"id": lid, "split": split, "swap": swap, "blur_overlap": bool(blur_overlap), "slots": slots,
+    return {"id": lid, "split": split, "swap": swap, "blur_overlap": bool(blur_overlap),
+            "fit_facecam": bool(fit_band), "slots": slots,
             "divider": {"color": divider_color or _DIV["default_color"], "width": width} if on and width > 0 else None}
+
+
+class CoverRef(Strict):
+    """Show this clip's thumbnail as the first 0.1 s (so it can be picked as the cover). Off when missing."""
+    clip_id: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{12}$")]
 
 
 class RenderSpec(Strict):
@@ -486,6 +501,7 @@ class RenderSpec(Strict):
     texts: Annotated[list[TextLayer], Field(max_length=T["max_texts"])] = []
     layout: Optional[LayoutSpec] = None    # None = the old reframe (mode + crop_pos)
     captions: Optional[CaptionsSpec] = None
+    cover: Optional[CoverRef] = None
 
     @model_validator(mode="after")
     def _check_times(self):

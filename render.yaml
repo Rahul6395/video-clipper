@@ -1,0 +1,18 @@
+# Render blueprint: https://render.com/docs/blueprint-spec
+# Free plan = 512 MB RAM, no persistent disk (uploads vanish on restart), sleeps after 15 min idle.
+services:
+  - type: web
+    name: video-clipper
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    envVars:
+      - key: CLIPPER_PARALLEL_JOBS
+        value: "1"           # one render at a time fits in 512 MB
+      - key: CLIPPER_MAX_SOURCE_GB
+        value: "1"
+      - key: CLIPPER_SOURCE_TTL_HOURS
+        value: "2"
+      - key: LLM_PROVIDER
+        value: none          # set to anthropic/openai and add LLM_API_KEY in the dashboard for AI ranking

@@ -1,0 +1,7 @@
+{
+  "_help": "US dollars per 1 million tokens: [input, output]. Only used for the cost estimate shown before a run. Add your model if it is missing (then the estimate shows a cost instead of 'unknown').",
+  "claude-opus-5-5": [4.0, 20.0],
+  "claude-sonnet-5-5": [2.0, 10.0],
+  "claude-haiku-5-5": [0.1, 0.5],
+  "claude-fable-5-2": [8.0, 40.0]
+}

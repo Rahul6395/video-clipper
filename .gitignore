@@ -5,3 +5,5 @@ storage/
 .pytest_cache/
 *.part
 models/
+tools/ffmpeg-5.1/
+.env

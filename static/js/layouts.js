@@ -2,8 +2,11 @@
 // maths as app/render/layout.py, so the preview shows exactly what the export will be.
 //
 // project.layout = {id, split, regions: {slot: {x, y, w, h}}, divider: {on, color, width},
-//                   background, pip: {corner, size, shape}, swap, blurOverlap}
+//                   background, pip: {corner, size, shape}, swap, blurOverlap, fit}
 // split = the FACECAM band height. swap = the bands upside down (sizes stay the same).
+// fit = "Fit band to webcam": the split follows the FACECAM box's shape (see fitSplit).
+// The FACECAM box can be any shape (it is cover-cropped into its slot); other cover slots are locked
+// to their slot's shape. Old projects have no "fit" -> off, and their locked boxes render the same.
 // A region is a box on the SOURCE (fractions 0-1). Missing region = a centred cover crop.
 
 export let LAYOUT_DATA = null;
@@ -60,12 +63,33 @@ export const regionOf = (L, rect, iw, ih) => L.regions?.[rect.name] || defaultRe
 /** The region's shape as w/h in fractions, for a slot (so it fills the slot without stretching). */
 export const fracAspect = (rect, iw, ih) => (rect.w / rect.h) * ih / iw;
 
+/** Can this slot's box have any shape? FACECAM boxes and fitted slots: yes. Others keep the slot's shape. */
+export const freeShape = (rect) => rect.fit || rect.kind === 'facecam';
+
+/**
+ * The split that gives the FACECAM band the box's shape (in source pixels), clamped to the layout's
+ * range – like fit_split() in Python. null = the layout has no split / no facecam band.
+ * Example: a 428x260 webcam in a 1080x1920 output -> 1080 / (1.646 * 1920) = 0.342.
+ */
+export function fitSplit(lay, reg, iw, ih, W, H) {
+  const sp = lay.split, cam = lay.slots.find((s) => s.kind === 'facecam' && !s.pip);
+  if (!sp || !cam || cam.h !== 'S' || !reg) return null;
+  const px = regionPx(reg, iw, ih);
+  return clamp(val(cam.w, 0) * W / (px.w / px.h * H), sp.min, sp.max);
+}
+
+/** How many times bigger the box appears in the video (cover crop: the larger of the two scales). */
+export function zoomOf(rect, reg, iw, ih) {
+  const px = regionPx(reg, iw, ih);
+  return rect.fit ? Math.min(rect.w / px.w, rect.h / px.h) : Math.max(rect.w / px.w, rect.h / px.h);
+}
+
 /**
  * Make a region the slot's shape (cover slots only), keeping its centre, staying inside the source.
  * mode 'inside': shrink the long side (used for a detected webcam: only webcam pixels).
  */
 export function lockRegion(reg, rect, iw, ih) {
-  if (rect.fit) return reg;
+  if (freeShape(rect)) return reg;
   const r = fracAspect(rect, iw, ih);
   let { x, y, w, h } = reg;
   const cx = x + w / 2, cy = y + h / 2;

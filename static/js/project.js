@@ -37,7 +37,8 @@ export function newProject(source, duration) {
 // Defaults come from layouts.json (/api/layouts), the same file the server uses.
 export function newLayout(id = 'full') {
   const dv = LAYOUT_DATA.divider, pip = LAYOUTS.facecam_pip.pip;
-  return { id, split: null, regions: {}, background: null, swap: false, blurOverlap: false,
+  // fit: "Fit band to webcam" (on for new layouts; old projects have no fit -> off, they render as before)
+  return { id, split: null, regions: {}, background: null, swap: false, blurOverlap: false, fit: true,
            divider: { on: dv.default_on, color: dv.default_color, width: dv.default_width },
            pip: { corner: pip.corner, size: pip.size, shape: pip.shape } };
 }
@@ -72,6 +73,7 @@ function layoutSpec(L) {
     pip: lay.pip ? { corner: L.pip.corner, size: r4(L.pip.size), shape: L.pip.shape } : null,
     swap: !!(lay.swap && L.swap),
     blur_overlap: !!(L.blurOverlap && hasCamAndGame(lay)),
+    fit_facecam: !!(L.fit && L.regions?.facecam && lay.split && lay.slots.some((s) => s.kind === 'facecam' && s.h === 'S')),
   };
 }
 
@@ -144,5 +146,7 @@ export function buildSpec(p, sourceId, W, H) {
     texts,
     layout: p.layout ? layoutSpec(p.layout) : null,
     captions: captionsSpec(p.captions, W),
+    // the clip's thumbnail as the first 0.1 s ("cover"), only when switched on (Export step)
+    ...(p.coverFrame && p.coverClip ? { cover: { clip_id: p.coverClip } } : {}),
   };
 }
