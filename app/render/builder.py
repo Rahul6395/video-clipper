@@ -16,7 +16,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Callable, Optional
 
-from ..config import ROOT
+from ..config import ROOT, ffmpeg_threads
 from ..library import FONTS_DIR
 from .core import ClipError, ClipOptions, VideoInfo, clamp, full_output_size, output_size, probe, run_ffmpeg
 from .graph import Graph
@@ -46,7 +46,7 @@ def build_command(src: str, dst: str, o: ClipOptions, info: VideoInfo,
     scale = W / full_output_size(o.format, info)[0]   # < 1 for draft quality
 
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-           "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", src]
+           "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", *ffmpeg_threads(), "-i", src]
 
     # inputs: 0 = video, then frame, logo, then one PNG per shape/image layer
     next_input = 1
@@ -149,7 +149,7 @@ def build_command(src: str, dst: str, o: ClipOptions, info: VideoInfo,
     else:
         cmd += ["-an"]
     cmd += ["-c:v", "libx264", "-preset", o.preset, "-crf", str(int(o.crf)),
-            "-movflags", "+faststart", "-t", f"{dur:.3f}",
+            "-movflags", "+faststart", "-t", f"{dur:.3f}", *ffmpeg_threads(),
             "-progress", "pipe:1", "-nostats", dst]
     return cmd, dur
 

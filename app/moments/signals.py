@@ -23,6 +23,8 @@ from typing import Callable, Optional
 
 import numpy as np
 
+from ..config import ffmpeg_threads
+
 VERSION = 1
 STEP = 0.5                    # seconds per bin
 AUDIO_RATE = 8000             # enough for loudness, small
@@ -41,7 +43,7 @@ def bins_for(duration: float) -> int:
 def _popen(args: list[str], err_file) -> subprocess.Popen:
     """Start ffmpeg with raw output on stdout. Arguments are a list (never a shell string)."""
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-    return subprocess.Popen(["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", *args],
+    return subprocess.Popen(["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", *ffmpeg_threads(), *args],
                             stdout=subprocess.PIPE, stderr=err_file, creationflags=flags)
 
 

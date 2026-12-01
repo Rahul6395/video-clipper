@@ -10,6 +10,10 @@ services:
     envVars:
       - key: CLIPPER_PARALLEL_JOBS
         value: "1"           # one render at a time fits in 512 MB
+      - key: CLIPPER_FFMPEG_THREADS
+        value: "1"           # ffmpeg sees the host's many cores; a thread each would blow past 512 MB
+      - key: MALLOC_ARENA_MAX
+        value: "2"           # fewer glibc memory arenas for Python's worker threads = less RAM
       - key: CLIPPER_MAX_SOURCE_GB
         value: "1"
       - key: CLIPPER_SOURCE_TTL_HOURS

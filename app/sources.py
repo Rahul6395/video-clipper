@@ -24,6 +24,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Optional
 
+from .config import ffmpeg_threads
 from .render import ClipError, probe
 
 ID_RE = re.compile(r"[0-9a-f]{32}")
@@ -219,7 +220,7 @@ class SourceStore:
         # -ss before -i jumps straight there (fast even in a 2-hour file)
         for seek in (t, max(0.0, t - 1.0)):     # the very end of a file sometimes has no frame
             subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-                            "-ss", f"{seek:.3f}", "-i", str(path), "-frames:v", "1",
+                            "-ss", f"{seek:.3f}", *ffmpeg_threads(), "-i", str(path), "-frames:v", "1",
                             "-vf", f"scale={width}:-2", "-q:v", "4", str(tmp)],
                            capture_output=True, timeout=60)
             if tmp.exists() and tmp.stat().st_size > 0:
